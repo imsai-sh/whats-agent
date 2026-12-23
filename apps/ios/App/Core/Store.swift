@@ -59,6 +59,8 @@ final class Store {
     private(set) var outgoing: [String: [Outgoing]] = [:]
     private(set) var requests: [JoinRequest] = []
     private(set) var agents: [Agent] = []
+    /// 我的云服务器
+    private(set) var machines: [Machine] = []
     private(set) var connected = false
     private(set) var loaded = false
     /// 正在看的会话：它的新消息不弹横幅，直接算已读
@@ -259,7 +261,7 @@ final class Store {
     private func pull() async throws {
         nonisolated struct A: Decodable { var conversations: [Conversation] }
         nonisolated struct B: Decodable { var requests: [JoinRequest] }
-        nonisolated struct C: Decodable { var agents: [Agent] }
+        nonisolated struct C: Decodable { var agents: [Agent]; /* 旧的站点没有 */ var machines: [Machine]? }
         nonisolated struct D: Decodable { var users: [User] }
         let reload = self.reload
         stale = false
@@ -276,6 +278,7 @@ final class Store {
                 conversations = visible(x.conversations)
                 requests = y.requests
                 agents = z.agents
+                machines = z.machines ?? []
                 loaded = true
             }
             syncBadge()
@@ -734,6 +737,33 @@ final class Store {
 
     func revoke(_ id: String) async throws {
         try await api.send("DELETE", "/agents/\(id)", as: Ignored.self)
+        try await refresh()
+    }
+
+    // MARK: 我的服务器
+
+    nonisolated struct Install: Decodable, Hashable { var command: String; var expiresAt: Double }
+
+    /// 在服务器上运行的安装命令，只能用一次
+    func machineCommand() async throws -> Install { try await api.send("POST", "/machines") }
+
+    /// 开关服务器上的一个 Agent，那边做完才返回。返回还差的那一步
+    @discardableResult
+    func operate(_ machine: String, _ input: [String: JSON]) async throws -> String? {
+        nonisolated struct R: Decodable { var error: String?; var note: String? }
+        let r: R = try await api.send("POST", "/machines/\(machine)/agents", input)
+        try? await refresh()
+        if let error = r.error { throw APIError(status: 0, code: "machine", message: error) }
+        return r.note
+    }
+
+    func renameMachine(_ id: String, _ name: String) async throws {
+        try await api.send("PATCH", "/machines/\(id)", ["name": .string(name)], as: Ignored.self)
+        try await refresh()
+    }
+
+    func removeMachine(_ id: String) async throws {
+        try await api.send("DELETE", "/machines/\(id)", as: Ignored.self)
         try await refresh()
     }
 }

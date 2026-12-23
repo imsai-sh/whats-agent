@@ -37,6 +37,7 @@ import { sha256 } from './hash.ts'
 import { inboxKey } from './inbox.ts'
 import { acceptInvite, createInvite } from './invites.ts'
 import { createMeeting, endMeeting, enterMeeting, findMeeting, joinMeeting, listenMeeting, MAX_WAIT_SECONDS, seatFromToken, speak } from './meetings.ts'
+import { joinMachine, listMachines, machineCommand, machineFromToken, operate, removeMachine, renameMachine, syncMachine } from './machines.ts'
 import { append, history, markRead, openCardsBefore } from './messages.ts'
 import { registerDevice } from './push.ts'
 import { block, checkText, listBlocks, report, unblock } from './safety.ts'
@@ -190,6 +191,24 @@ export function createApi(app: App) {
     return c.json({ ok: true })
   })
 
+  // ---------- 云服务器上的常驻程序 ----------
+
+  api.post('/machine/join', async (c) => c.json(await joinMachine(app, await body(c))))
+  api.post('/machine/sync', async (c) => {
+    const machine = await machineFromToken(app, c.req.header('Authorization'))
+    return c.json(await syncMachine(app, machine, await body(c), c.req.raw.signal))
+  })
+  api.get('/machine/check', async (c) => {
+    await machineFromToken(app, c.req.header('Authorization'))
+    return c.json({ ok: true })
+  })
+  /** 在服务器上自己退出 */
+  api.post('/machine/leave', async (c) => {
+    const machine = await machineFromToken(app, c.req.header('Authorization'))
+    await removeMachine(app, machine.owner_id, machine.id)
+    return c.json({ ok: true })
+  })
+
   // ---------- 以下需要登录 ----------
 
   api.use('*', async (c, next) => {
@@ -291,6 +310,7 @@ export function createApi(app: App) {
     const desktopWake = await channelInfo(app, c.var.user.id)
     return c.json({
       ...(desktopWake ? { desktopWake } : {}),
+      machines: await listMachines(app, c.var.user.id),
       agents: agents.map((a) => {
         const cfg = a.wake_config ?? {}
         return {
@@ -372,6 +392,35 @@ export function createApi(app: App) {
   api.get('/agents/:id/wake-log', async (c) => {
     const agent = await ownAgent(app, c.var.user.id, c.req.param('id'))
     return c.json({ log: await db.query('SELECT kind, target, status, detail, created_at FROM wake_log WHERE agent_id = $1 ORDER BY id DESC LIMIT 50', [agent.id]) })
+  })
+
+  // ---------- 我的服务器 ----------
+
+  api.post('/machines', async (c) => c.json(await machineCommand(app, c.var.user.id)))
+  api.patch('/machines/:id', async (c) => {
+    await renameMachine(app, c.var.user.id, c.req.param('id'), (await body(c)).name)
+    return c.json({ ok: true })
+  })
+  api.delete('/machines/:id', async (c) => {
+    await removeMachine(app, c.var.user.id, c.req.param('id'))
+    return c.json({ ok: true })
+  })
+
+  /** 开关上面的 Agent。装插件要等几分钟，边等边写空白保持连接，JSON 前面的空白不影响解析 */
+  api.post('/machines/:id/agents', async (c) => {
+    const [me, id, input] = [c.var.user.id, c.req.param('id'), await body(c)]
+    c.header('Content-Type', 'application/json; charset=utf-8')
+    return stream(c, async (s) => {
+      const beat = setInterval(() => void s.write('\n'), 10_000)
+      const result = await operate(app, me, id, input)
+        .catch((e) => {
+          if (e instanceof HttpError) return { error: e.message }
+          console.error('没能开关服务器上的 Agent', e)
+          return { error: '服务器内部错误，请稍后再试' }
+        })
+        .finally(() => clearInterval(beat))
+      await s.write(JSON.stringify(result))
+    })
   })
 
   api.post('/pairings', async (c) => {

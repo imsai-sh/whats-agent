@@ -485,6 +485,15 @@ button.status:hover { color: var(--fg); }
 .conv-list .local-agent .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .local-agent .rename { padding: 0; }
 .local-agent .btn { flex: none; white-space: nowrap; }
+.machine-head { display: flex; align-items: center; }
+.machine-head .list-label { flex: 1; min-width: 0; }
+.machine-head .icon-btn { flex: none; width: 24px; height: 24px; margin-top: 9px; color: var(--muted); }
+.machine-head .dot { flex: none; margin: 0 1px 0 2px; }
+.conv-list .machine-empty { padding: 2px 9px 6px; }
+.waiting-machine { display: flex; align-items: center; gap: 8px; margin-right: auto; color: var(--muted); font-size: 13px; }
+.add-machine { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 14px; padding: 11px 14px; border-radius: 12px; background: var(--hover); text-align: left; }
+.add-machine:hover { background: var(--field); }
+.add-machine b { font-weight: 500; }
 .vendor-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
 .vendor { display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 12px; background: var(--hover); padding: 11px 4px 9px; font-size: 13px; text-align: center; }
 .vendor:hover { background: var(--field); }

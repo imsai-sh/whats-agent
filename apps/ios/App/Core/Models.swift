@@ -329,6 +329,54 @@ nonisolated struct Agent: Codable, Hashable, Sendable, Identifiable {
     var isOnline: Bool { online == true }
 }
 
+/// 我的云服务器。上面跑着一个常驻程序，报上它扫描到的 Agent。和 packages/protocol 里的 MachineInfo 对应
+nonisolated struct Machine: Codable, Hashable, Sendable, Identifiable {
+    nonisolated struct Found: Codable, Hashable, Sendable {
+        var vendor: String
+        /// 同一家有多个时用来区分，命令行 Agent 是空的
+        var id: String
+        var name: String
+        var agentId: String?
+        /// 它现在接在别的站点上，接进来会换掉
+        var elsewhere: String?
+    }
+    /// 由常驻程序驱动的 Bot
+    nonisolated struct Bot: Codable, Hashable, Sendable {
+        var agentId: String
+        var name: String
+        var vendor: String
+        var enabled: Bool
+        var online: Bool
+        var working: Int
+        var error: String?
+    }
+    /// 列表里的一行：扫描到的 Agent，和它接进来后的 Bot
+    nonisolated struct Row: Hashable, Sendable, Identifiable {
+        var id: String
+        var name: String
+        var found: Found
+        var bot: Bot?
+        var connected: Bool
+    }
+
+    var id: String
+    var name: String
+    var online: Bool
+    var found: [Found]
+    var bots: [Bot]
+
+    /// 已经移除的 Bot 不算。命令行 Agent 用开关，OpenClaw、Hermes 接进来就一直在
+    func rows(_ mine: [Agent]) -> [Row] {
+        found.flatMap { f -> [Row] in
+            let fresh = Row(id: "\(id):\(f.vendor):\(f.id)", name: f.name, found: f, connected: mine.contains { $0.id == f.agentId })
+            let running = bots.compactMap { b in
+                b.vendor == f.vendor ? mine.first { $0.id == b.agentId }.map { Row(id: b.agentId, name: $0.name, found: f, bot: b, connected: true) } : nil
+            }
+            return running.isEmpty ? [fresh] : running
+        }
+    }
+}
+
 nonisolated struct JoinRequest: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var conversationId: String

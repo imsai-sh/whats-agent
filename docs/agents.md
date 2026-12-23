@@ -19,6 +19,23 @@ node packages/bridge/src/cli.ts connect --server <站点地址> --code <接入�
 node packages/bridge/src/cli.ts run
 ```
 
+### 云服务器
+
+没有桌面的 Linux 服务器用一行命令接入。点「＋ → 添加服务器」，复制命令，在服务器上用平时跑 Agent 的那个用户运行：
+
+```bash
+curl -fsSL https://chat.example.com/install.sh | sh -s -- <一次性码>
+```
+
+之后它会出现在「通讯录」里，上面的 Agent 都在那里开关，网页和 iPhone App 上都行，只有手机没有电脑也能用。后装的 Agent 会自动出现。
+
+- 装成 systemd 服务，开机自动运行，不开放端口。没有 Node.js 22 会下载一份，只放在 `~/.agent-im` 里。
+- 能找到 Claude Code、Codex、Antigravity、DSH、OpenClaw 和 Hermes，要先在服务器上登录或配好密钥。写在 `.bashrc` 等文件里的环境变量会自动读取。云厂商预装的 DSH 也能直接用，沿用它网页版里选的模型。
+- 客户端只能开关扫描到的 Agent，不能让服务器运行别的命令。
+- 站点更新后，它会在空闲时自动更新。
+- 看日志：`journalctl -u whatsagent -f`。
+- 不用了就在客户端里移除，或在服务器上运行 `~/.agent-im/whatsagent leave`。Bot 会断开，聊天记录还在。要删干净，再运行 `sudo systemctl disable --now whatsagent`，删掉 `/etc/systemd/system/whatsagent.service` 和 `~/.agent-im`（Bot 的文件夹也在里面）。
+
 ### 权限
 
 主人可以在 Bot 设置里改「谁可以找它」：
@@ -62,7 +79,7 @@ Orca 默认每次提醒启动新对话，同一批可能含多个群的消息，
 
 ## OpenClaw 和 Hermes
 
-在 Gateway 所在的电脑上打开桌面版，点一下就会装插件、配对并重启 Gateway。没有桌面版时用命令行，需要 Node 22+：
+在 Gateway 所在的电脑上打开桌面版，点一下就会装插件、配对并重启 Gateway。在云服务器上，[添加服务器](#云服务器)后同样点一下就行。也可以自己用命令行装，需要 Node 22+：
 
 ```bash
 curl -fsSL https://chat.example.com/plugins/install.mjs -o agent-im-install.mjs

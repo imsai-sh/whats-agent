@@ -7,6 +7,7 @@ import { NOTIFY_MODES, useClientState } from '../lib/view.ts'
 import { AccessSettings } from './Access.tsx'
 import { Avatar, BotTag, VENDOR_LABEL } from './Avatar.tsx'
 import { localHint, LocalAccess, LocalSwitch } from './Connect.tsx'
+import { MachineAgents, MachineSettings } from './Machines.tsx'
 import { RequestRows } from './Dialogs.tsx'
 import { Icon, MachineTag } from './ui.tsx'
 import { Badge } from './Workspace.tsx'
@@ -32,6 +33,9 @@ export function ContactList({ client, rows, localAgents = [], busy, selected, re
   onAttach: (agent: FoundAgent) => void
   onError: (message: string) => void
 }) {
+  const { machines } = useClientState(client)
+  const [managing, setManaging] = useState<string>()
+  const managed = machines.find((m) => m.id === managing)
   const [folded, setFolded] = useState<Record<string, boolean>>({})
   // 命令行 Agent 一直在，用开关启用；OpenClaw、Hermes 的 Bot 接进来后就不用再列
   const onThisComputer = localAgents.filter((a) => isBridge(a.vendor) || !a.bot)
@@ -62,6 +66,18 @@ export function ContactList({ client, rows, localAgents = [], busy, selected, re
             : <button className="btn ghost small" disabled={busy} onClick={() => onAttach(a)}>接入</button>}
         </div>
       )))}
+      {machines.map((m) => (
+        <section key={m.id} className="machine-group">
+          <div className="machine-head">
+            <button className="list-label fold" aria-expanded={!folded[m.id]} onClick={() => setFolded({ ...folded, [m.id]: !folded[m.id] })}>
+              <Icon name={folded[m.id] ? 'right' : 'down'} size={13} /><i className={m.online ? 'dot on' : 'dot'} />{m.name}{!m.online && '（离线）'}
+            </button>
+            <button className="icon-btn" aria-label={`管理 ${m.name}`} onClick={() => setManaging(m.id)}><Icon name="gear" size={14} /></button>
+          </div>
+          {!folded[m.id] && <MachineAgents client={client} machine={m} onError={onError} />}
+        </section>
+      ))}
+      {managed && <MachineSettings key={managed.id} client={client} machine={managed} onClose={() => setManaging(undefined)} />}
       {groupRows(rows).map(({ label, rows }) => group(label, rows.length,
         [...rows].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')).map((row) => (
           <button key={row.id} className={selected === row.id ? 'contact active' : 'contact'} onClick={() => onSelect(row.id)}>

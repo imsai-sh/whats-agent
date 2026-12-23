@@ -69,14 +69,7 @@ header button.ghost{padding:5px 12px;border-radius:8px}
 .err{padding:10px 14px;border-radius:10px;margin-bottom:12px;background:light-dark(#c5323a14,#ee7f7f1f);color:var(--danger)}
 main a:not(.btn){color:inherit;text-underline-offset:3px;text-decoration-color:var(--muted)}
 .login-card p{color:var(--muted)}.login-card p b{color:var(--fg)}
-.btn.small{padding:6px 17px;border-radius:99px;color:var(--on-ink)}.btn.big{padding:13px 28px;border-radius:99px;font-size:16px;margin:14px 0 6px}
-.center{text-align:center}.intro{max-width:600px;margin:7vh auto 56px;text-align:center}
-.intro h1{font-size:clamp(32px,5vw,48px);line-height:1.2;letter-spacing:-.03em;margin-bottom:14px}.intro p{font-size:17px;text-wrap:balance;color:var(--muted)}.intro small{display:block;margin-top:8px;font-size:14px;color:var(--muted)}
-.app-icon{display:grid;place-items:center;width:116px;height:116px;margin:0 auto 30px;border-radius:27px;color:#fff;background:linear-gradient(#303135,#0e0e10);box-shadow:0 0 0 .5px var(--line),0 14px 40px light-dark(#00000033,#00000066)}.app-icon svg{width:60%;height:60%}
-.files{padding:8px 26px;border-radius:24px}main .files a{display:flex;align-items:center;gap:20px;padding:17px 0;border-bottom:1px solid var(--line);text-decoration:none}
-.files a b{flex:1;font-weight:500}.files a span{color:var(--muted);font-variant-numeric:tabular-nums}.files a i{font-style:normal;padding:5px 16px;border-radius:99px;background:var(--field);font-size:14px}.files a:hover i{background:var(--ink);color:var(--on-ink)}
-summary{padding:15px 0;font-size:14px;color:var(--muted);cursor:pointer}details p{margin:0 0 14px;font-size:13px}details b{font-weight:500}code{word-break:break-all;color:var(--muted)}
-.notes{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin:44px 6px}.notes h2{margin:0 0 6px}.notes p{margin:0;color:var(--muted)}
+.btn.small{padding:6px 17px;border-radius:99px;color:var(--on-ink)}
 .login-card{max-width:400px;margin:9vh auto;padding:30px}
 .login-card a{font-size:14px;color:var(--muted);text-decoration:none}.login-card a:hover{color:var(--fg)}
 .login-card input{font-size:16px}
@@ -90,7 +83,6 @@ footer{text-align:center;padding:0 20px 28px;font-size:13px}footer a{color:var(-
 @media(max-width:710px){
  header{padding:0 14px}header .row{font-size:13px;gap:9px!important}
  main{margin:18px auto;padding:0 14px}.card{padding:20px;overflow-wrap:anywhere}
- .files{padding:4px 20px}.notes{grid-template-columns:1fr;gap:24px}.intro{margin:32px auto 40px}
  .login-card{margin-top:32px}
  main .card{overflow-x:auto}main form.row{flex-wrap:wrap}main form.row input,main form.row select{flex:1 1 150px;min-width:0}
  main form.row button{white-space:nowrap}

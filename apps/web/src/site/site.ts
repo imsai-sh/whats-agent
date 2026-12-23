@@ -1,4 +1,4 @@
-/** 官网上会动的部分：开场的演示、可以真滑的批准卡片、滚动浮现 */
+/** 官网上会动的部分：开场的演示、可以真滑的批准卡片、滚动浮现，还有下载时的说明 */
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const $ = <T extends HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q)!
@@ -103,4 +103,17 @@ if (!calm) {
     el.classList.add('rise')
     seen.observe(el)
   }
+}
+
+// ---------- 下载 Mac 版 ----------
+
+// 只有 Apple 芯片版。点了下载才说，平时不占地方
+for (const link of document.querySelectorAll('a[href="/download/mac"]')) {
+  link.addEventListener('click', () => {
+    if (document.querySelector('.downloading')) return
+    const tip = document.createElement('small')
+    tip.className = 'downloading'
+    tip.textContent = '正在下载，适用于 Apple 芯片的 Mac。'
+    link.parentElement!.after(tip)
+  })
 }

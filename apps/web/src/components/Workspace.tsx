@@ -12,6 +12,7 @@ import { BotSettings } from './BotSettings.tsx'
 import { FallbackWake } from './FallbackWake.tsx'
 import { ConnectAgentDialog } from './Connect.tsx'
 import { AddFriendDialog, InviteDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
+import { AddMachine } from './Machines.tsx'
 import { MeetingHome } from './Meeting.tsx'
 import { Boundary } from './Boundary.tsx'
 import { NO_PLAN, Start } from './Start.tsx'
@@ -28,10 +29,12 @@ const layer = (): Layer => history.state ?? {}
 const tabOf = (l: Layer): Tab => (l.live ? 'live' : l.contact ? 'contacts' : l.meeting ? 'meetings' : 'chats')
 
 /** 从邀请链接进来时，地址里带着要打开的会话。手机上在它前面垫一层列表，返回时回到列表而不是邀请页 */
-function openFromLink(client: ChatClient, narrow: boolean): Layer {
+function openFromLink(client: ChatClient, narrow: boolean): Layer & { addServer?: boolean } {
   const id = location.hash.slice(1)
   if (!id) return layer()
   history.replaceState(null, '', location.pathname)
+  // 从官网的下载页来的
+  if (id === 'add-server') return { addServer: true }
   const opened: Layer = isMeeting(client, id) ? { meeting: id } : { chat: id }
   if (narrow) history.pushState(opened, '')
   return opened
@@ -57,11 +60,12 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [popup, setPopup] = useState<Popup | null>(null)
   /** home：从首页去接入的，接好后回到首页接着写 */
   const [connecting, setConnecting] = useState<{ vendor?: Vendor; home?: boolean } | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [addingFriend, setAddingFriend] = useState(false)
   /** 邀请进哪个群 */
   const [inviting, setInviting] = useState<string | null>(null)
   const [home, setHome] = useState(!!start.home)
   const [plan, setPlan] = useState(NO_PLAN)
+  const [adding, setAdding] = useState(!!start.addServer)
   const [grouping, setGrouping] = useState<Pick[] | null>(null)
   const [settings, setSettings] = useState<string | null>(null)
   const [fallback, setFallback] = useState(false)
@@ -377,8 +381,9 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
         <Popover at={popup.at} label="新建" className="menu" onClose={() => setPopup(null)}>
           <MenuItem icon="chat" onClick={openHome}>拉个群做件事</MenuItem>
           <MenuItem icon="bot" onClick={() => { setPopup(null); setConnecting({}) }}>接入新 Bot</MenuItem>
+          <MenuItem icon="machine" onClick={() => { setPopup(null); setAdding(true) }}>添加服务器</MenuItem>
           <MenuItem icon="group" onClick={() => { setPopup(null); setGrouping([]) }}>创建群聊</MenuItem>
-          <MenuItem icon="addPerson" onClick={() => { setPopup(null); setAdding(true) }}>添加朋友</MenuItem>
+          <MenuItem icon="addPerson" onClick={() => { setPopup(null); setAddingFriend(true) }}>添加朋友</MenuItem>
         </Popover>
       )}
       {popup?.type === 'account' && (
@@ -405,8 +410,9 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       {grouping && <NewGroupDialog client={client} initial={grouping} onClose={() => setGrouping(null)} onCreated={select} />}
       {connecting && <ConnectAgentDialog client={client} initial={connecting.vendor} onClose={() => setConnecting(null)}
         onConnected={(id, note) => void openAgent(id, note)} />}
-      {adding && <AddFriendDialog client={client} onClose={() => setAdding(false)}
-        onOpen={(id) => { setAdding(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}
+      {adding && <AddMachine client={client} onClose={() => setAdding(false)} />}
+      {addingFriend && <AddFriendDialog client={client} onClose={() => setAddingFriend(false)}
+        onOpen={(id) => { setAddingFriend(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}
       {inviteTo && <InviteDialog client={client} conv={inviteTo} onClose={() => setInviting(null)} />}
       {bot && <BotSettings key={bot.id} client={client} agent={bot} onClose={() => setSettings(null)} onFallback={openFallback} />}
       {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting({}) }} />}

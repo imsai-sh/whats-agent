@@ -253,12 +253,14 @@ describe('网页会话', () => {
   })
 
   it('按清单提供安装包，支持断点续传，清单外的文件拿不到', async () => {
-    expect(await (await t.call('/download')).text()).toContain('准备中')
+    const mac = async () => (await t.call('/download/mac')).headers.get('location')
+    expect(await mac()).toBe('/')
     writeFileSync(join(dir, 'AgentIM.dmg'), '0123456789')
     writeFileSync(join(dir, 'secret.bin'), 'x')
     writeFileSync(join(dir, 'latest.json'), JSON.stringify({ version: '1.0.0', releasedAt: '2026-12-10T00:00:00Z', files: [{ platform: 'mac-arm64', name: 'AgentIM.dmg', size: 10, sha256: 'abc' }] }))
-    const mac = await t.call('/download', { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' } })
-    expect(await mac.text()).toContain('下载 macOS（Apple 芯片')
+    expect(await mac()).toBe('/download/AgentIM.dmg')
+    // 旧版客户端还会打开以前的下载页
+    expect((await t.call('/download')).headers.get('location')).toBe('/')
     const full = await t.call('/download/AgentIM.dmg')
     expect(full.headers.get('content-disposition')).toContain('attachment')
     expect(await full.text()).toBe('0123456789')
@@ -281,7 +283,7 @@ describe('网页会话', () => {
     expect(feed).toMatchObject({ name: '1.1.0', url: expect.stringMatching(/^http.*\/download\/App\.zip$/) })
     expect(await (await t.call('/download/App.zip')).text()).toBe('zip')
     expect((await t.call('/download/update/mac-x64')).status).toBe(204)
-    expect(await (await t.call('/download')).text()).not.toContain('App.zip')
+    expect((await t.call('/download/mac')).headers.get('location')).toBe('/download/App.dmg')
 
     expect((await t.call('/download/ios.json')).status).toBe(404)
     const ios = { version: '0.2.0', build: 7, minBuild: 5, url: 'https://example.com/app' }
@@ -291,22 +293,17 @@ describe('网页会话', () => {
 
   it('公布了 iPhone 版，官网才推荐安装', async () => {
     const url = 'https://testflight.apple.com/join/abc'
-    const see = async (path: string, device: string) => (await t.call(path, { headers: { 'User-Agent': device } })).text()
+    const see = async (device: string) => (await t.call('/', { headers: { 'User-Agent': device } })).text()
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
     const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
     rmSync(join(dir, 'ios.json'), { force: true })
-    for (const path of ['/', '/download']) expect(await see(path, iphone)).not.toMatch(/iPhone 公测版|iPhone 上怎么装/)
+    expect(await see(iphone)).not.toContain('iPhone 版</a>')
 
     writeFileSync(join(dir, 'ios.json'), JSON.stringify({ version: '1.0.1', build: 8, url }))
-    for (const path of ['/', '/download']) for (const device of [iphone, mac]) expect(await see(path, device)).toContain(`href="${url}"`)
-    // iPhone 装不了桌面版，不推荐
-    expect(await see('/', iphone)).not.toContain('下载桌面版')
-    expect(await see('/', mac)).toMatch(/下载桌面版<\/a><a class="btn" href="[^"]+">安装 iPhone 公测版<\/a><a class="btn ghost" href="\/app\/">进入网页版/)
-    expect(await see('/download', iphone)).toContain('WhatsAgent iPhone 版')
-    expect(await see('/download', mac)).toContain('iPhone（TestFlight 公测版）')
-
-    writeFileSync(join(dir, 'ios.json'), JSON.stringify({ version: '1.0.1', build: 8, url: 'https://apps.apple.com/app/id1' }))
-    expect(await see('/download', iphone)).not.toContain('TestFlight')
+    for (const device of [iphone, mac]) expect(await see(device)).toContain(`href="${url}"`)
+    // iPhone 装不了别的，只推荐 App
+    expect(await see(iphone)).not.toMatch(/(Mac|Linux) 版<\/a>/)
+    expect(await see(mac)).toMatch(/Mac 版<\/a><a [^>]+><svg.{0,80}<\/svg>Linux 版<\/a><a class="btn" href="[^"]+"><svg.{0,80}<\/svg>iPhone 版<\/a>/)
   })
 })
 

@@ -91,10 +91,18 @@ VITE_DESKTOP_SERVER=https://chat.example.com pnpm --filter @agent-im/desktop dis
 pnpm --filter @agent-im/desktop release
 ```
 
-第二条把安装包放进 `apps/server/downloads`，传到服务器的同一个目录，下载页就会列出来。只在自己电脑上用时，把 `dist:mac` 换成 `local`，不签名，直接装进「应用程序」。
+第二条把安装包放进 `apps/server/downloads`，传到服务器的同一个目录，首页的「Mac 版」就会指向它。只在自己电脑上用时，把 `dist:mac` 换成 `local`，不签名，直接装进「应用程序」。
+
+给别人用的 Mac 版要交给苹果公证，否则第一次打开会被系统拦下。公证是机器自动扫描，一般几分钟，不是人工审核。需要钥匙串里有 Developer ID Application 证书，再在 App Store Connect 建一个 API 密钥，打包时用环境变量给出来：
+
+```bash
+export APPLE_API_KEY=<AuthKey_XXXX.p8 的路径> APPLE_API_KEY_ID=<密钥编号> APPLE_API_ISSUER=<Issuer ID>
+```
+
+没给就跳过公证。证书和密钥只放在自己电脑上，不要放进仓库；它们不会进安装包，包里能看到的只有证书上的开发者名字和团队编号。
 
 - 发新版要先把 `apps/desktop/package.json` 的版本号加大。安装包一上传，用户就会收到，先在自己电脑上试好。
-- Mac 版自动更新，前提是新旧两版由同一个开发者签名。Windows、Linux 和不签名的版本只提示去下载页。
+- Mac 版自动更新，前提是新旧两版由同一个开发者签名。Windows、Linux 和不签名的版本只提示去官网下载。
 - 改了网页和桌面版之间的接口，把 `packages/protocol/src/desktop.ts` 里的 `DESKTOP_API` 加一，旧桌面版会提示升级。
 
 ## 目前的限制

@@ -54,7 +54,7 @@ echo '{"aps":{"alert":{"title":"Codex","body":"改好了"}},"conversation":"c_xx
 
 ## 新版本提示
 
-App 启动和回到前台时看一眼 `/download/ios.json`，构建号比自己大就在消息页顶上提示，「我」里也能看到；官网首页和下载页也从这时起推荐安装 iPhone 版。每次 TestFlight 或 App Store 上能装到新版后，在仓库根目录公布一次（环境变量同部署）：
+App 启动和回到前台时看一眼 `/download/ios.json`，构建号比自己大就在消息页顶上提示，「我」里也能看到；官网首页也从这时起推荐安装 iPhone 版。每次 TestFlight 或 App Store 上能装到新版后，在仓库根目录公布一次（环境变量同部署）：
 
 ```bash
 node deploy/aliyun.mjs ios 0.2.0 5 https://testflight.apple.com/join/xxxxxxxx

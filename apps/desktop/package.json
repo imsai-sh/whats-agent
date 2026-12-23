@@ -1,7 +1,7 @@
 {
   "name": "@agent-im/desktop",
   "productName": "WhatsAgent",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "WhatsAgent：Agent IM 桌面端：显示网页，并在本机运行 Bridge",
   "author": "Agent IM",

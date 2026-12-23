@@ -32,6 +32,8 @@ struct MainView: View {
                 case .inviteTo(let id): if let c = store.conversation(id) { InviteView(conversation: c) }
                 case .center: CenterView()
                 case .bot(let id): BotDetailView(id: id)
+                case .addMachine: NavigationStack { AddMachineView().closable() }
+                case .machine(let id): MachineView(id: id)
                 case .join(let code): JoinView(code: code)
                 case .report(let target): ReportView(target: target)
                 }
