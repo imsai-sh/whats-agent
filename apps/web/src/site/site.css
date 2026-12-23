@@ -47,6 +47,8 @@ em, i { font-style: normal; }
 .btn:hover { opacity: .85; }
 .btn:focus-visible { border-radius: 99px; }
 .btn.ghost { background: var(--field); color: var(--fg); }
+.btn.line { display: inline-flex; align-items: center; gap: 9px; padding-inline: 24px; background: var(--panel); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--fg); }
+.btn.line svg { width: 20px; height: 20px; fill: currentColor; }
 .btn.small { padding: 6px 17px; font-size: 14px; }
 
 main > section { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
