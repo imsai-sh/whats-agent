@@ -272,6 +272,7 @@ dd { margin-top: 8px; color: var(--muted); }
 .app-icon i { width: 60%; }
 .end .cta { margin-top: 34px; }
 .downloading { display: block; margin-top: 18px; font-size: 14px; color: var(--muted); animation: appear .3s; }
+.downloading a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 footer { display: flex; justify-content: space-between; max-width: 1112px; margin: clamp(90px, 12vw, 150px) auto 0; padding: 26px 0 40px; font-size: 14px; border-top: 1px solid var(--line); }
 
 /* 滚动到时轻轻浮上来 */

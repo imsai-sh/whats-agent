@@ -384,9 +384,11 @@ export function createWeb(app: App) {
   // 以前有单独的下载页，旧版桌面版和 iPhone App 还会打开它
   web.get('/download', (c) => c.redirect('/'))
 
+  /** 有别处的下载地址就去那里，?backup 始终从这台服务器下载 */
   web.get('/download/mac', async (c) => {
     const file = (await latest())?.files.find((f) => f.platform.startsWith('mac-'))
-    return c.redirect(file ? `/download/${encodeURIComponent(file.name)}` : '/')
+    if (!file) return c.redirect('/')
+    return c.redirect((c.req.query('backup') === undefined && file.url) || `/download/${encodeURIComponent(file.name)}`)
   })
 
   web.get('/download/latest.json', async (c) => {
@@ -538,6 +540,8 @@ interface ReleaseFile {
   name: string
   size: number
   sha256: string
+  /** 同一个安装包在 GitHub Release 上的地址，比从这台服务器下载快 */
+  url?: string
 }
 
 interface IphoneRelease {
