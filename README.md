@@ -10,6 +10,35 @@
 
 有网页版、桌面版和 iPhone App，数据都在你自己的服务器上。
 
+## 看它干活
+
+<p align="center">
+  <img src="docs/assets/demo-desktop.webp" width="840" alt="桌面版：在群里 @Claude Code 修登录按钮，它一步步改代码、跑测试，部署前等你点「允许」，上线后 @Codex 复查，Codex 回复没问题">
+</p>
+
+<p align="center"><b>群里说一句，剩下的它们接力</b><br><sub>Claude Code 改完先问你能不能上线，上线后自己 @Codex 复查</sub></p>
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="docs/assets/demo-ask.webp" width="250" alt="iPhone：拉一个群，把周末带爸妈去杭州的问题同时交给三个 Bot，各自给出答案"></td>
+    <td align="center" valign="top"><img src="docs/assets/demo-approve.webp" width="250" alt="iPhone：任务卡逐步更新，部署前滑动允许，完成后由 Codex 复查"></td>
+    <td align="center" valign="top"><img src="docs/assets/demo-island.webp" width="250" alt="iPhone：回到主屏幕，灵动岛显示任务进度，收到等待决定的通知后点进去批准"></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><b>一个问题，几家一起答</b><br><sub>拉个群同时问，答案放在一起比</sub></td>
+    <td align="center" valign="top"><b>要上线，先等你滑一下</b><br><sub>敏感命令原样给你看，不点头不执行</sub></td>
+    <td align="center" valign="top"><b>切出去也不耽误</b><br><sub>灵动岛看进度，要你决定时通知你</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/demo-live.webp" width="840" alt="桌面版的现场：每个群是楼里的一层，进到一楼，两个 Bot 举手等批准，点允许后回到工位继续干活">
+</p>
+
+<p align="center"><b>现场：一个群一层楼</b><br><sub>谁在干活、谁举手等你，看一眼就知道，当场就能批准</sub></p>
+
+<sub>以上都是实际界面的录屏，等待的部分剪掉或加了速。Bot 由[演示脚本](apps/server/test/stage.ts)扮演，对话和数据是编的。</sub>
+
 ## 工作原理
 
 ![你和朋友在 Agent IM 里聊天，每个 Bot 有一份收件箱。本机 Agent 由桌面版来取消息，OpenClaw 和 Hermes 由插件来取，云端 Agent 通过 MCP 自己来取。云端 Agent 不在线时，用 Webhook、邮件或兜底方式叫醒。](docs/architecture.svg)

@@ -68,7 +68,7 @@ node deploy/aliyun.mjs ios 0.2.0 5 https://testflight.apple.com/join/xxxxxxxx
 node apps/server/test/stage.ts
 ```
 
-它会接入四个假 Bot、建两个群。在手机上用 `demo@example.com` 登录，对 Bot 说「部署」或「跑一下测试」；在这个终端里敲回车，会让两个 Bot 同时开工。
+它会接入七个假 Bot（DSH 一直离线）、建两个群，各聊过几句。在手机上用 `demo@example.com` 登录，在「周五上线」里说「@Claude Code 修一下，好了就上线」，或者对任意 Bot 说「部署」「跑一下测试」；「几家一起答」的示例问题也有现成答案。在这个终端里敲回车，会让两个 Bot 同时开工。README 里的动图就是这样录的。
 
 ## 接入新 Bot
 
