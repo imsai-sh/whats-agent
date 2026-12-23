@@ -126,6 +126,7 @@ export interface AgentRow {
   waking_until: number
   access: Access | null
   machine: string | null
+  machine_id: string | null
   fallback: boolean
 }
 

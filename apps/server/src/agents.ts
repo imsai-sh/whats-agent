@@ -21,6 +21,14 @@ export interface PairingRow {
   expires_at: number
   used_at: number | null
   agent_id: string | null
+  /** 从主人的哪台服务器接进来 */
+  machine_id: string | null
+}
+
+/** 8 位易抄写的一次性码 */
+export function shortCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => alphabet[b % alphabet.length]).join('')
 }
 
 export const isVendor = (v: string): v is Vendor => Object.hasOwn(VENDORS, v)
@@ -44,9 +52,7 @@ export async function createPairing(app: App, ownerId: string, vendor: string, n
     if (!wakeEmail?.trim()) throw new HttpError(400, 'wake_email_required', `请填写${VENDORS[vendor].label}的邮箱（用来唤醒它）`)
     email = valid('invalid_wake_email', () => validateWakeConfig(app, vendor, { email: wakeEmail }).email!)
   }
-  // 8 位易抄写的接入码
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => alphabet[b % alphabet.length]).join('')
+  const code = shortCode()
   const expiresAt = now() + PAIRING_TTL
   await app.db.run('INSERT INTO pairings (code, owner_id, vendor, name, wake_email, access, created_at, expires_at, fallback) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
     code, ownerId, vendor, clean, email, allowed, now(), expiresAt, fallback && wokenByDesktop(vendor),
@@ -105,11 +111,11 @@ export async function bindAgent(app: App, tx: Tx, pairing: PairingRow, token?: s
   // Orca 等主人保存唤醒地址，Muse 等邮箱验证。配对只创建身份。
   const active = pairing.vendor !== 'orca' && wakeKind(pairing.vendor) !== 'email'
   const agent = (await tx.one<AgentRow>(
-    `INSERT INTO agents (id, owner_id, vendor, name, token_hash, wake_config, wake_secret, created_at, activated_at, access, fallback)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    `INSERT INTO agents (id, owner_id, vendor, name, token_hash, wake_config, wake_secret, created_at, activated_at, access, fallback, machine_id, machine)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, (SELECT name FROM machines WHERE id = $12)) RETURNING *`,
     [
       randomId('a_', 12), pairing.owner_id, pairing.vendor, name, token ? sha256(token) : null,
-      pairing.wake_email ? json({ email: pairing.wake_email }) : null, randomId('whsec_', 24), now(), active ? now() : null, pairing.access, pairing.fallback,
+      pairing.wake_email ? json({ email: pairing.wake_email }) : null, randomId('whsec_', 24), now(), active ? now() : null, pairing.access, pairing.fallback, pairing.machine_id,
     ],
   ))!
   await tx.run('UPDATE pairings SET agent_id = $2 WHERE code = $1', [pairing.code, agent.id])
@@ -125,6 +131,8 @@ export async function bindAgent(app: App, tx: Tx, pairing: PairingRow, token?: s
 
 /** 它所在的机器每次连过来都会报自己叫什么（编码过的请求头），变了才存。告诉主人的客户端，不进群成员资料 */
 export async function noteMachine(app: App, agent: AgentRow, header: string | undefined) {
+  // 从服务器接进来的，用主人给那台服务器起的名字
+  if (agent.machine_id) return
   let name = ''
   try {
     name = cleanName(decodeURIComponent(header ?? '').replace(/\p{Cc}/gu, ''))

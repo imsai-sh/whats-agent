@@ -33,6 +33,9 @@ struct ContactsView: View {
                     section("我的 Bot", bots) { a in
                         Button { router.sheet = .bot(a.id) } label: { BotRow(agent: a) }
                     }
+                    section("服务器", store.machines.filter { match($0.name) }) { m in
+                        Button { router.sheet = .machine(m.id) } label: { MachineRow(machine: m) }
+                    }
                     section("联系人", people) { c in
                         Button { open(c) } label: { PersonRow(id: c.id, name: c.name, avatar: c.avatar, detail: c.sharedGroup.map { "来自「\($0)」" }) }
                     }
@@ -49,7 +52,7 @@ struct ContactsView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .background { Backdrop(live: store.running.first.map { Vendor.of($0.sender?.vendor).color }) }
-            .overlay { if !q.isEmpty, bots.isEmpty, people.isEmpty, groups.isEmpty, others.isEmpty { ContentUnavailableView.search(text: q) } }
+            .overlay { if !q.isEmpty, bots.isEmpty, people.isEmpty, groups.isEmpty, others.isEmpty, !store.machines.contains(where: { match($0.name) }) { ContentUnavailableView.search(text: q) } }
             .refreshable { try? await store.refresh(reload: true) }
             .searchable(text: $query, prompt: "搜索 Bot、联系人、群聊或用户名")
             .task(id: q) {
@@ -65,6 +68,7 @@ struct ContactsView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("添加", systemImage: "plus") {
                         Button("接入新 Bot", systemImage: "sparkles") { router.sheet = .connect }
+                        Button("添加服务器", systemImage: "server.rack") { router.sheet = .addMachine }
                         Button("让朋友扫码加我", systemImage: "qrcode") { router.sheet = .invite }
                         Button("建群聊", systemImage: "person.3") { router.sheet = .newChat }
                     }
@@ -253,6 +257,16 @@ private struct BotRow: View {
         } trailing: {
             if let work { ProgressRing(card: work, color: color).frame(width: 26, height: 26) }
         }
+    }
+}
+
+private struct MachineRow: View {
+    @Environment(Store.self) private var store
+    var machine: Machine
+
+    var body: some View {
+        let on = machine.rows(store.agents).count { $0.connected && $0.bot?.enabled != false }
+        ContactRow(title: machine.name, detail: machine.online ? (on == 0 ? "在线 · 还没启用 Agent" : "在线 · \(on) 个 Agent") : "离线") { MachineIcon(size: 46) }
     }
 }
 

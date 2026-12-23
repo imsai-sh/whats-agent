@@ -16,6 +16,7 @@ export async function clean(app: App) {
   await db.run('DELETE FROM login_codes WHERE created_at < $1', [t - DAY])
   await db.run('DELETE FROM browser_logins WHERE expires_at < $1', [t])
   await db.run('DELETE FROM pairings WHERE used_at IS NULL AND expires_at < $1', [t - DAY])
+  await db.run('DELETE FROM machine_codes WHERE expires_at < $1', [t])
   await db.run('DELETE FROM invites WHERE expires_at < $1', [t])
   await db.run('DELETE FROM oauth_grants WHERE expires_at < $1', [t])
   await db.run('DELETE FROM oauth_clients c WHERE created_at < $1 AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)', [t - 90 * DAY])
@@ -44,4 +45,6 @@ async function announceOffline(app: App) {
     [t - OFFLINE_AFTER - 2 * OFFLINE_CHECK, t - OFFLINE_AFTER],
   )
   for (const a of gone) app.live.push(a.humans, { type: 'presence', agentId: a.id, online: false })
+  const machines = await app.db.query<{ owner_id: string }>('SELECT DISTINCT owner_id FROM machines WHERE last_poll_at BETWEEN $1 AND $2', [t - OFFLINE_AFTER - 2 * OFFLINE_CHECK, t - OFFLINE_AFTER])
+  app.live.push(machines.map((m) => m.owner_id), { type: 'agents_changed' })
 }

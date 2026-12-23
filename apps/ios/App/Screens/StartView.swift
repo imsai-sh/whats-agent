@@ -116,7 +116,7 @@ struct StartView: View {
     }
 
     private func note(_ picked: [Agent], _ missing: [Slot]) -> String? {
-        if missing.contains(where: { $0.who == .computer }) { return "在另一台电脑上装好桌面版，用同一个账号登录，打开开关，它就会出现在这里。" }
+        if missing.contains(where: { $0.who == .computer }) { return "在另一台电脑上装好 WhatsAgent，用同一个账号登录，打开开关，它就会出现在这里。" }
         if !missing.isEmpty { return "接入后回到这里，写好的内容都还在。" }
         let offline = picked.filter { !$0.isOnline && Vendor.of($0.vendor).isLocal }
         if !offline.isEmpty { return "\(offline.map(\.name).joined(separator: "、")) 不在线，打开它所在的电脑才会开始。" }

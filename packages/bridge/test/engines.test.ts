@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describe as label, needsApproval } from '../src/claude.ts'
+import { dshModelPatch } from '../src/acp.ts'
 import { unwrap } from '../src/codex.ts'
 import { isOwnCopy, isReadOnly } from '../src/commands.ts'
 
@@ -46,4 +47,12 @@ it('步骤说明', () => {
   expect(unwrap(`/bin/zsh -lc 'echo '\\''hi'\\'''`)).toBe("echo 'hi'")
   expect(unwrap('/bin/bash -lc "npm test"')).toBe('npm test')
   expect(unwrap('npm test')).toBe('npm test')
+})
+
+it('DSH 网页版的配置里，只把模型线路和默认模型带给 ACP', () => {
+  const pi = '- id: llm-pi-ai\n  name: "@deepseek-ai/dsh-llm-pi-ai"\n  config:\n    providers:\n      my:\n        models:\n          - id: m1\n            name: "M1"\n'
+  const model = '- id: agent-default-model\n  config:\n    provider: my\n    model: m1\n'
+  const others = '- id: speech-to-text\n  config:\n    id: llm-x\n- id: llm-mine\n  name: "someone-else"\n'
+  expect(dshModelPatch(`# 说明\n${pi}${others}${model}`)).toBe(`${pi}${model}- id: acp\n  config:\n    provider: my\n    model: m1\n`)
+  expect(dshModelPatch('# 说明\n[]\n')).toBe('')
 })

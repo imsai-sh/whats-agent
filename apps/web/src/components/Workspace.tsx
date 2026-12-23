@@ -11,6 +11,7 @@ import { ContactList, ContactPane, REQUESTS } from './Contacts.tsx'
 import { BotSettings } from './BotSettings.tsx'
 import { FallbackWake } from './FallbackWake.tsx'
 import { ConnectAgentDialog } from './Connect.tsx'
+import { AddMachine } from './Machines.tsx'
 import { InviteDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
 import { MeetingHome } from './Meeting.tsx'
 import { Boundary } from './Boundary.tsx'
@@ -28,10 +29,12 @@ const layer = (): Layer => history.state ?? {}
 const tabOf = (l: Layer): Tab => (l.live ? 'live' : l.contact ? 'contacts' : l.meeting ? 'meetings' : 'chats')
 
 /** 从邀请链接进来时，地址里带着要打开的会话。手机上在它前面垫一层列表，返回时回到列表而不是邀请页 */
-function openFromLink(client: ChatClient, narrow: boolean): Layer {
+function openFromLink(client: ChatClient, narrow: boolean): Layer & { addServer?: boolean } {
   const id = location.hash.slice(1)
   if (!id) return layer()
   history.replaceState(null, '', location.pathname)
+  // 从官网的下载页来的
+  if (id === 'add-server') return { addServer: true }
   const opened: Layer = isMeeting(client, id) ? { meeting: id } : { chat: id }
   if (narrow) history.pushState(opened, '')
   return opened
@@ -61,6 +64,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [inviting, setInviting] = useState<{ to?: string } | null>(null)
   const [home, setHome] = useState(!!start.home)
   const [plan, setPlan] = useState(NO_PLAN)
+  const [adding, setAdding] = useState(!!start.addServer)
   const [grouping, setGrouping] = useState<Pick[] | null>(null)
   const [settings, setSettings] = useState<string | null>(null)
   const [fallback, setFallback] = useState(false)
@@ -375,6 +379,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
         <Popover at={popup.at} label="新建" className="menu" onClose={() => setPopup(null)}>
           <MenuItem icon="chat" onClick={openHome}>拉个群做件事</MenuItem>
           <MenuItem icon="bot" onClick={() => { setPopup(null); setConnecting({}) }}>接入新 Bot</MenuItem>
+          <MenuItem icon="machine" onClick={() => { setPopup(null); setAdding(true) }}>添加服务器</MenuItem>
           <MenuItem icon="group" onClick={() => { setPopup(null); setGrouping([]) }}>创建群聊</MenuItem>
           <MenuItem icon="link" onClick={() => { setPopup(null); setInviting({}) }}>邀请朋友</MenuItem>
           <MenuItem icon="search" onClick={() => { setPopup(null); search.current?.focus() }}>查找联系人</MenuItem>
@@ -404,6 +409,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       {grouping && <NewGroupDialog client={client} initial={grouping} onClose={() => setGrouping(null)} onCreated={select} />}
       {connecting && <ConnectAgentDialog client={client} initial={connecting.vendor} onClose={() => setConnecting(null)}
         onConnected={(id, note) => void openAgent(id, note)} />}
+      {adding && <AddMachine client={client} onClose={() => setAdding(false)} />}
       {inviting && <InviteDialog client={client} conv={state.conversations.find((c) => c.id === inviting.to)} onClose={() => setInviting(null)} />}
       {bot && <BotSettings key={bot.id} client={client} agent={bot} onClose={() => setSettings(null)} onFallback={openFallback} />}
       {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting({}) }} />}

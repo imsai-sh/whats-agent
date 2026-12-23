@@ -20,4 +20,5 @@ export const machineName = () =>
   (machine ??= (process.platform === 'darwin' ? promisify(execFile)('/usr/sbin/scutil', ['--get', 'ComputerName'], { timeout: 5000 }) : Promise.reject())
     .then(({ stdout }) => stdout.trim())
     .catch(() => '')
-    .then((name) => name || hostname().split('.')[0]!))
+    // 阿里云默认的主机名是一串乱码，如 iZbp1abcZ，认不出是哪台
+    .then((name) => name || hostname().split('.')[0]!.replace(/^iZ\w+Z$/, '阿里云服务器')))

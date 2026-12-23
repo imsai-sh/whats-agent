@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/with-postgres.mjs node --watch-path=src src/main.ts",
-    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --minify-whitespace --external:pg-native --outfile=dist/server.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" && node -e \"fs.rmSync('dist/plugins',{recursive:true,force:true});fs.cpSync('../../plugins','dist/plugins',{recursive:true})\"",
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --minify-whitespace --external:pg-native --outfile=dist/server.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" && pnpm build:bridge && node -e \"fs.rmSync('dist/plugins',{recursive:true,force:true});fs.cpSync('../../plugins','dist/plugins',{recursive:true})\"",
+    "build:bridge": "esbuild ../../packages/bridge/src/cli.ts --bundle --platform=node --target=node22 --format=esm --legal-comments=inline --outfile=dist/whatsagent.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
     "test": "node scripts/with-postgres.mjs --temp vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

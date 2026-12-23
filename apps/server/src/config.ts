@@ -47,6 +47,8 @@ export interface Config {
   webDir: string
   /** OpenClaw、Hermes 插件和安装脚本 */
   pluginsDir: string
+  /** 装在云服务器上的常驻程序，由 packages/bridge 打包成一个文件 */
+  bridgeFile: string
   /** 桌面端安装包和 latest.json */
   downloadsDir: string
 }
@@ -94,6 +96,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     webDir: env.WEB_DIR || here('../dist/web'),
     // 构建时复制到了打包文件旁边；直接运行源码时用仓库里的
     pluginsDir: existsSync(here('plugins')) ? here('plugins') : here('../../../plugins'),
+    bridgeFile: existsSync(here('whatsagent.mjs')) ? here('whatsagent.mjs') : here('../dist/whatsagent.mjs'),
     downloadsDir: env.DOWNLOADS_DIR || here('../downloads'),
   }
 }

@@ -102,7 +102,7 @@ export function Start({ client, plan, onPlan, onBack, onConnect, onStart }: {
           )}
           <div className="ask-foot">
             <span className="row-sub">{note}</span>
-            {missing.includes('computer') && missing.length === 1 ? <a className="btn" href="/download" target="_blank" rel="noopener">下载桌面版</a>
+            {missing.includes('computer') && missing.length === 1 ? <a className="btn" href="/download" target="_blank" rel="noopener">下载 Mac 版</a>
               : missing.length ? <button className="btn" onClick={() => onConnect(vendorOf(missing[0]!))}>去接入</button>
               : <button className="btn" disabled={busy || !picked.length} onClick={() => void go()}>建群并开始</button>}
           </div>
