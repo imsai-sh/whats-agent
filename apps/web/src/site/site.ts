@@ -108,12 +108,20 @@ if (!calm) {
 // ---------- 下载 Mac 版 ----------
 
 // 只有 Apple 芯片版。点了下载才说，平时不占地方
-for (const link of document.querySelectorAll('a[href="/download/mac"]')) {
-  link.addEventListener('click', () => {
+for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="/download/mac"]')) {
+  // 安装包可能在 GitHub 上。打不开时这一页还在，能换备用下载
+  link.target = '_blank'
+  link.addEventListener('click', async () => {
     if (document.querySelector('.downloading')) return
     const tip = document.createElement('small')
     tip.className = 'downloading'
     tip.textContent = '正在下载，适用于 Apple 芯片的 Mac。'
     link.parentElement!.after(tip)
+    const release = await fetch('/download/latest.json').then((r) => r.json()).catch(() => undefined)
+    if (!release?.files?.some((f: { platform: string; url?: string }) => f.platform.startsWith('mac-') && f.url)) return
+    const backup = document.createElement('a')
+    backup.href = '/download/mac?backup'
+    backup.textContent = '下载慢？换备用下载'
+    tip.append(backup)
   })
 }

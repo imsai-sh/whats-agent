@@ -259,6 +259,11 @@ describe('网页会话', () => {
     writeFileSync(join(dir, 'secret.bin'), 'x')
     writeFileSync(join(dir, 'latest.json'), JSON.stringify({ version: '1.0.0', releasedAt: '2026-12-10T00:00:00Z', files: [{ platform: 'mac-arm64', name: 'AgentIM.dmg', size: 10, sha256: 'abc' }] }))
     expect(await mac()).toBe('/download/AgentIM.dmg')
+    // 也发到了 GitHub：优先从那里下载，备用的还是这台服务器
+    const url = 'https://github.com/someone/app/releases/download/v1.0.0/AgentIM.dmg'
+    writeFileSync(join(dir, 'latest.json'), JSON.stringify({ version: '1.0.0', releasedAt: '2026-12-10T00:00:00Z', files: [{ platform: 'mac-arm64', name: 'AgentIM.dmg', size: 10, sha256: 'abc', url }] }))
+    expect(await mac()).toBe(url)
+    expect((await t.call('/download/mac?backup')).headers.get('location')).toBe('/download/AgentIM.dmg')
     // 旧版客户端还会打开以前的下载页
     expect((await t.call('/download')).headers.get('location')).toBe('/')
     const full = await t.call('/download/AgentIM.dmg')

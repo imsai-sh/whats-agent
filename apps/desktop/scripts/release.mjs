@@ -1,5 +1,6 @@
 // 把 release/ 里的安装包放进服务端的下载目录，并生成 latest.json。官网首页的「Mac 版」按它找到安装包。
-// 用法：pnpm --filter @agent-im/desktop release
+// 用法：pnpm --filter @agent-im/desktop release [--github]
+// --github：把给人下载的安装包也发到这个仓库的 GitHub Release，官网优先从那里下载。自动更新仍用自己的服务器
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -47,6 +48,21 @@ if (process.platform === 'darwin' && files.some((f) => f.platform.startsWith('ma
     execFileSync('xcrun', ['stapler', 'validate', join(desktop, 'release/mac-arm64/WhatsAgent.app')], { stdio: 'ignore' })
   } catch {
     console.warn('注意：Mac 版没有经过苹果公证，用户第一次打开会被拦下。做法见 docs/deploy.md')
+  }
+}
+if (process.argv.includes('--github')) {
+  const gh = (...args) => execFileSync('gh', args, { cwd: desktop, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  const tag = `v${version}`
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: desktop, encoding: 'utf8' }).trim()
+  if (!JSON.parse(gh('release', 'list', '--limit', '100', '--json', 'tagName')).some((r) => r.tagName === tag)) {
+    gh('release', 'create', tag, '--target', commit, '--title', `WhatsAgent ${version}`, '--generate-notes')
+  }
+  const assets = () => JSON.parse(gh('release', 'view', tag, '--json', 'assets')).assets
+  for (const f of files) {
+    if (!assets().some((a) => a.name === f.name)) gh('release', 'upload', tag, join(target, f.name))
+    const asset = assets().find((a) => a.name === f.name)
+    if (asset.digest !== `sha256:${f.sha256}`) throw new Error(`${tag} 上已经有另一个 ${f.name}，请加大版本号再发`)
+    f.url = asset.url
   }
 }
 // 清单最后写：安装包都到位了，官网才切到新版本，桌面版才会发现它
