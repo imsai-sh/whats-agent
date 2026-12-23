@@ -1,3 +1,6 @@
+/** 开源仓库。官网首页（apps/web/site.html）和 iPhone App 里另写了一份，要一起改 */
+export const REPO = 'https://github.com/imsai-sh/whats-agent'
+
 /** 标志：一个 @，外圈是聊天气泡。和 assets/AppIcon.icon 是同一个图形，网页、登录页、桌面端启动页共用 */
 export const LOGO = {
   viewBox: '174 172 676 676',

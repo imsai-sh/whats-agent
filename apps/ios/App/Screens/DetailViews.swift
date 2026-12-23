@@ -418,6 +418,7 @@ struct MeView: View {
                     LabeledContent("服务器", value: store.api.base.host() ?? "")
                     LabeledContent("连接", value: store.connected ? "已连接" : "正在重连")
                     VersionRow()
+                    LabeledContent("开源代码") { Link("GitHub", destination: URL(string: "https://github.com/imsai-sh/whats-agent")!).foregroundStyle(Theme.link) }
                 }.listRowBackground(Theme.raised.opacity(0.85))
                 Section {
                     NavigationLink("已拉黑的人") { BlockedView() }

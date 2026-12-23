@@ -1,4 +1,4 @@
-import { isBridge, VENDORS } from '@agent-im/protocol'
+import { isBridge, REPO, VENDORS } from '@agent-im/protocol'
 import type { App } from './app.ts'
 import { adapterFor } from './vendors.ts'
 
@@ -200,7 +200,7 @@ function bridgeSkill(vendor: string, label: string, base: string, code: string) 
 
 推荐用桌面版：打开后会自动找到这台电脑上的 ${label}，打开开关就能用。
 
-没有桌面版时，在装有 ${label} 的电脑上，从 [Agent IM 源码](https://github.com/imsai-sh/whats-agent) 根目录运行（需要 Node 22.18+）：
+没有桌面版时，在装有 ${label} 的电脑上，从 [Agent IM 源码](${REPO}) 根目录运行（需要 Node 22.18+）：
 
     pnpm install
     node packages/bridge/src/cli.ts connect --server ${base} --code ${code} --vendor ${vendor}
