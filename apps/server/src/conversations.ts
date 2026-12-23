@@ -14,6 +14,7 @@ import { getAgent, getConversation, getMembers, getUser, humansOf, isMember, isO
 import { inboxKey } from './inbox.ts'
 import { meetingInfo } from './meetings.ts'
 import { append } from './messages.ts'
+import { checkNotBlocked } from './safety.ts'
 
 export interface NewMember {
   id: string
@@ -48,6 +49,7 @@ export async function createConversation(
     if (other.kind === 'agent' && (await getAgent(tx, other.id))?.owner_id !== creatorId) {
       throw new HttpError(403, 'not_your_agent', '只能和自己的 Agent 私聊；别人的 Agent 请拉进群')
     }
+    if (other.kind === 'human') await checkNotBlocked(tx, creatorId, other.id)
     directKey = [creatorId, other.id].sort().join(':')
     title = await memberName(tx, other)
   }
@@ -106,6 +108,7 @@ export async function addMember(app: App, tx: Tx, actorId: string, conversationI
   }
   if (m.kind === 'human') {
     if (!(await getUser(tx, m.id))) throw new HttpError(404, 'user_not_found', '找不到这个用户')
+    await checkNotBlocked(tx, actorId, m.id)
   } else {
     const agent = await getAgent(tx, m.id)
     if (!agent) throw new HttpError(404, 'agent_not_found', '找不到这个 Agent')

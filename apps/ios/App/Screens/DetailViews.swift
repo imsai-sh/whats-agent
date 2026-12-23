@@ -104,6 +104,7 @@ struct ChatInfoView: View {
     @State private var inviting = false
     @State private var leaving = false
     @State private var ending = false
+    @State private var blocking: Member?
 
     var body: some View {
         if let c = store.conversation(id) {
@@ -152,6 +153,15 @@ struct ChatInfoView: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
                 .sheet(isPresented: $inviting) { InviteView(conversation: c).environment(store) }
                 .sheet(isPresented: $adding) { AddBotView(conversation: c).environment(store).environment(router) }
+                .confirmationDialog("拉黑 \(store.person(behind: blocking)?.name ?? "")？", isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }), titleVisibility: .visible, presenting: store.person(behind: blocking)) { p in
+                    Button("拉黑", role: .destructive) {
+                        runner.run {
+                            try await store.block(p.id)
+                            // 和他的私聊不显示了
+                            if store.conversation(id) == nil { dismiss(); router.path = [] }
+                        }
+                    }
+                } message: { _ in Text("你不再看到对方和对方的 Bot 的消息，对方也不能私聊你。可以在「我」里取消。") }
                 .confirmationDialog("退出「\(c.title)」？", isPresented: $leaving, titleVisibility: .visible) {
                     Button("退出", role: .destructive) { runner.run { try await store.removeMember(id, store.me.id); dismiss(); router.path = []; try await store.refresh() } }
                 }
@@ -166,6 +176,15 @@ struct ChatInfoView: View {
             BotName(name: m.name + (m.id == store.me.id ? "（我）" : ""), machine: store.agent(m.id)?.machine)
             if m.kind == .agent { BotTag(member: m, me: store.me.id) }
             Spacer()
+            if m.id != store.me.id, m.ownerId != store.me.id {
+                Menu {
+                    Button("举报", systemImage: "exclamationmark.bubble") { dismiss(); router.sheet = .report(Reported(conversation: c.id, member: m)) }
+                    if let person = store.person(behind: m) {
+                        Button("拉黑 \(person.name)", systemImage: "person.slash", role: .destructive) { blocking = m }
+                    }
+                } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.secondary).frame(width: 36, height: 36).contentShape(.rect) }
+                    .accessibilityLabel("更多，\(m.name)")
+            }
         }
         .swipeActions {
             let host = c.meeting?.hostId == store.me.id && m.id != store.me.id
@@ -400,7 +419,16 @@ struct MeView: View {
                     LabeledContent("连接", value: store.connected ? "已连接" : "正在重连")
                     VersionRow()
                 }.listRowBackground(Theme.raised.opacity(0.85))
-                Section { Button("退出登录", role: .destructive) { leaving = true } }.listRowBackground(Theme.raised.opacity(0.85))
+                Section {
+                    NavigationLink("已拉黑的人") { BlockedView() }
+                    Link("帮助与支持", destination: Pages.url(store.api.base, "support"))
+                    Link("使用条款", destination: Pages.url(store.api.base, "terms"))
+                    Link("隐私政策", destination: Pages.url(store.api.base, "privacy"))
+                }.foregroundStyle(.primary).listRowBackground(Theme.raised.opacity(0.85))
+                Section {
+                    Button("退出登录", role: .destructive) { leaving = true }
+                    NavigationLink { DeleteAccountView() } label: { Text("删除账号").foregroundStyle(Theme.red) }
+                }.listRowBackground(Theme.raised.opacity(0.85))
             }
             .scrollContentBackground(.hidden)
             .background { Backdrop() }

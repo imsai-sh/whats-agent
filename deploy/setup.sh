@@ -32,6 +32,8 @@ DOWNLOADS_DIR=$home/downloads
 #CONTACT_EMAIL=
 # 网页和桌面版的苹果登录：Services ID
 #APPLE_WEB_ID=
+#APPLE_KEY=
+#APPLE_KEY_ID=
 # Google 登录。国内的服务器还要设置公钥和头像的中转地址
 #GOOGLE_CLIENT_ID=
 #GOOGLE_KEYS_URL=https://mail.example.com/google-keys

@@ -35,7 +35,7 @@ export function page(opts: { title: string; user?: UserRow | undefined }, conten
               </span>`}
         </header>
         <main>${content}</main>
-        <footer><a href="/privacy">隐私政策</a></footer>
+        <footer><a href="/support">帮助与支持</a> · <a href="/terms">使用条款</a> · <a href="/privacy">隐私政策</a></footer>
       </body>
     </html>`
 }

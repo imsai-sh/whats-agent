@@ -40,6 +40,8 @@ struct LoginView: View {
                     accounts
                     quiet("使用邮箱验证码登录") { runner.error = nil; byEmail = true; focus = .email }.disabled(runner.busy)
                 }
+                Text(Pages.agreement(session.api?.base, "登录即表示同意"))
+                    .font(.caption).foregroundStyle(Theme.secondary).tint(Theme.link).frame(maxWidth: .infinity).padding(.top, 2)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 12)

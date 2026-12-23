@@ -8,6 +8,7 @@ import { startHousekeeping } from './housekeeping.ts'
 import { Live } from './live.ts'
 import { createMailer, type Mailer } from './mail.ts'
 import { Apns } from './push.ts'
+import { startReview } from './review.ts'
 import { startWakeLoop } from './wake.ts'
 import { createWeb } from './web.ts'
 
@@ -32,12 +33,17 @@ export async function start(config: Config, mail: Mailer = createMailer(config))
   })
   const stopWakes = startWakeLoop(app)
   const stopHousekeeping = startHousekeeping(app)
+  if (config.review) {
+    app.review = startReview(app, config.review.email)
+    await app.review.prepare()
+  }
 
   return {
     app,
     /** 停机：不再接新请求，让长轮询立即返回，等手上的事做完 */
     async stop() {
       const closed = new Promise((resolve) => server.close(resolve))
+      app.review?.stop()
       app.live.shutdown()
       stopHousekeeping()
       await stopWakes()

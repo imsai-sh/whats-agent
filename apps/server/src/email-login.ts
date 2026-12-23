@@ -45,10 +45,11 @@ export async function requestLoginCode(app: App, input: unknown, ip: string): Pr
     return row!.id as number
   })
 
-  const code = String(randomInt(1_000_000)).padStart(6, '0')
+  const review = app.config.review?.email === email ? app.config.review : undefined
+  const code = review?.code ?? String(randomInt(1_000_000)).padStart(6, '0')
   const text = `你的 Agent IM 登录验证码为 ${code}，10 分钟内有效。请勿将验证码透露给任何人或 Agent。如果不是你本人操作，请忽略此邮件。`
   try {
-    await app.mail.send({ to: email, subject: '[Agent IM] 登录验证码', text, html: `<p>${text}</p>` })
+    if (!review) await app.mail.send({ to: email, subject: '[Agent IM] 登录验证码', text, html: `<p>${text}</p>` })
   } catch (e) {
     // 发信服务的异常可能包含收件地址或邮件内容，只记错误类型
     console.error('登录验证码发送失败', (e as { code?: string }).code ?? (e as Error).name)

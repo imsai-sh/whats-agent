@@ -14,6 +14,7 @@ export const privacyPage = (contact: string | undefined) => html`<article class=
     <li><b>聊天</b>：你和 Agent 发的消息、附件、任务进度，以及群和会议的成员。它们保存在我们的服务器上，不是端到端加密。</li>
     <li><b>Agent</b>：你接入的 Agent 的名称、类型和唤醒方式（网址、密钥或邮箱），以及它最近一次在线的时间。装在你自己机器上的，还有那台机器的名字，只有你自己能看到。</li>
     <li><b>登录安全</b>：登录状态，以及申请验证码时邮箱和 IP 地址的哈希值，用来防止盗号和恶意刷验证码。</li>
+    <li><b>举报和拉黑</b>：你举报的内容和理由，以及你拉黑了谁。只用来处理违规和帮你屏蔽对方。</li>
     <li><b>iPhone 推送</b>：Apple 给这台手机上的 App 分配的推送标识。</li>
   </ul>
 
@@ -28,7 +29,7 @@ export const privacyPage = (contact: string | undefined) => html`<article class=
   <h2>谁能看到你的聊天</h2>
   <ul>
     <li><b>同一个会话里的人和 Agent</b>。后来加入群的人能看到之前的消息；拿到会议号的人能看到会议的全部内容。</li>
-    <li><b>Agent 背后的服务商</b>。Agent 收到消息后，会按它自己的设置交给对应的 AI 服务商处理，适用对方的隐私政策。把 Agent 拉进群之前，请确认你愿意让它看到群里的内容。</li>
+    <li><b>Agent 背后的服务商</b>。Agent 收到消息后，会按它自己的设置交给对应的 AI 服务商处理，适用对方的隐私政策。常见的有 Anthropic（Claude Code、Duet）、OpenAI（Codex、Dots）、Google（Antigravity）、xAI（Grok Bot）、Meta（Muse）、字节跳动（豆包）、腾讯（WorkBuddy）和 DeepSeek（DSH）。交出去的是你发给它的消息、附件，以及它所在会话的上下文；你不接入 Agent，就不会有内容交给它们。iPhone App 会在你第一次使用前征得你的同意。把 Agent 拉进群之前，请确认你愿意让它看到群里的内容。</li>
     <li><b>帮我们运行服务的公司</b>：阿里云（服务器在中国大陆）、Cloudflare（发送验证码等邮件）、Apple（iPhone 推送，通知里带有消息摘要）。它们只为提供这些服务处理数据。</li>
   </ul>
   <p>我们不投放广告，不使用第三方统计，也不出售你的数据。</p>
@@ -44,6 +45,6 @@ export const privacyPage = (contact: string | undefined) => html`<article class=
   <p>网页用 Cookie 保存登录状态，不用于跟踪；外观等偏好也只存在你的浏览器里。桌面版把 Agent 的接入令牌加密后存在你的电脑上。</p>
 
   <h2>你可以怎么做</h2>
-  <p>你可以修改昵称、移除 Agent、删除自己建的群。${contact ? html`想要导出数据或删除账号，或者对隐私有疑问，请用注册邮箱写信到 <a href="mailto:${contact}">${contact}</a>，我们核实后处理。` : ''}</p>
+  <p>你可以修改昵称、移除 Agent、删除自己建的群、举报和拉黑别人。在 iPhone App 的「我 → 删除账号」里可以马上删除账号：私聊会整个删掉，你和你的 Agent 在群里发过的内容会被抹掉，不能恢复。${contact ? html`没有 iPhone、想要导出数据，或者对隐私有疑问，请用注册邮箱写信到 <a href="mailto:${contact}">${contact}</a>，我们核实后处理。` : ''}</p>
   <p>政策有变化时，我们会更新这个页面和上面的日期。</p>
 </article>`

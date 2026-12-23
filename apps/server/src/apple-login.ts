@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto'
+import { createHash, createPrivateKey, sign } from 'node:crypto'
 import { HttpError, type App } from './app.ts'
 import { createUser } from './accounts.ts'
 import type { Provider } from './browser-login.ts'
 import type { Tx, UserRow } from './db.ts'
 import { safeEqual } from './hash.ts'
+import { reach } from './mail.ts'
 import { verifyIdToken } from './id-token.ts'
 
 /**
@@ -46,6 +47,38 @@ export async function verifyAppleLogin(app: App, input: { identityToken?: unknow
     for (const key of locks(who)) await tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key])
     return findOrCreate(tx, who, input.displayName)
   })
+}
+
+/** 删除账号时撤销苹果那边的授权：先用授权码换令牌，再让苹果作废它。苹果要求有删除账号功能的 App 这样做 */
+export async function revokeApple(app: App, code: string, appleId: string) {
+  const { appleKey, appleAppId } = app.config
+  if (!appleKey) return
+  const part = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url')
+  const at = Math.floor(Date.now() / 1000)
+  const unsigned = `${part({ alg: 'ES256', kid: appleKey.keyId })}.${part({ iss: appleKey.teamId, iat: at, exp: at + 300, aud: 'https://appleid.apple.com', sub: appleAppId })}`
+  // 环境变量里不好写换行：有没有首尾两行、换不换行都认
+  const der = Buffer.from(appleKey.key.replace(/-----[^-]+-----|\\n|\s/g, ''), 'base64')
+  const key = createPrivateKey({ key: der, format: 'der', type: 'pkcs8' })
+  const secret = `${unsigned}.${sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`
+  const post = async (path: string, form: Record<string, string>) => {
+    const r = await reach(() => fetch(`${appleKey.url ?? 'https://appleid.apple.com'}/auth/${path}`, {
+      method: 'POST',
+      body: new URLSearchParams({ client_id: appleAppId, client_secret: secret, ...form }),
+      signal: AbortSignal.timeout(15_000),
+    }))
+    if (!r.ok) throw Object.assign(new Error(`苹果拒绝了 ${path}`), { code: ((await r.json().catch(() => ({}))) as { error?: string }).error })
+    return r
+  }
+  try {
+    const token = (await (await post('token', { grant_type: 'authorization_code', code })).json()) as { refresh_token: string; id_token: string }
+    const { sub } = JSON.parse(Buffer.from(token.id_token.split('.')[1]!, 'base64url').toString())
+    if (sub !== appleId) throw new HttpError(400, 'wrong_apple', '请用登录这个账号时的 Apple 账号确认')
+    await post('revoke', { token: token.refresh_token, token_type_hint: 'refresh_token' })
+  } catch (e) {
+    if (e instanceof HttpError) throw e
+    // 苹果那边出错不能拦着人删账号，他还可以在 Apple 账号设置里自己停用
+    console.error('撤销苹果授权失败', (e as { code?: string }).code ?? (e as Error).name)
+  }
 }
 
 export const appleWeb: Provider = {

@@ -48,6 +48,11 @@ final class Store {
     let account: String?
     /// 只能在 iPhone 上登录：没有邮箱，站点的网页又不支持他用的账号
     private(set) var phoneOnly: Bool
+    /// 删除账号时要请苹果确认，好撤销授权
+    let appleRevoke: Bool
+    private(set) var blocked: [User] = []
+    /// 举报过的消息，不再显示
+    private(set) var reported = Set(UserDefaults.standard.stringArray(forKey: "reported") ?? [])
     /// 已经取到的头像，按编号存。换了图片编号也会换
     private(set) var photos: [String: UIImage] = [:]
     private(set) var conversations: [Conversation] = []
@@ -83,13 +88,14 @@ final class Store {
 
     private static let page = 50
 
-    init(api: API, me: User, email: String? = nil, googleAvatar: Bool = false, account: String? = nil, phoneOnly: Bool = false) {
+    init(api: API, me: User, email: String? = nil, googleAvatar: Bool = false, account: String? = nil, phoneOnly: Bool = false, appleRevoke: Bool = false) {
         self.api = api
         self.me = me
         self.email = email
         self.googleAvatar = googleAvatar
         self.account = account
         self.phoneOnly = phoneOnly
+        self.appleRevoke = appleRevoke
     }
 
     // MARK: 连接
@@ -257,6 +263,7 @@ final class Store {
         nonisolated struct A: Decodable { var conversations: [Conversation] }
         nonisolated struct B: Decodable { var requests: [JoinRequest] }
         nonisolated struct C: Decodable { var agents: [Agent] }
+        nonisolated struct D: Decodable { var users: [User] }
         let reload = self.reload
         stale = false
         self.reload = false
@@ -264,9 +271,12 @@ final class Store {
             async let a: A = api.get("/conversations")
             async let b: B = api.get("/join-requests")
             async let c: C = api.get("/agents")
-            let (x, y, z) = try await (a, b, c)
+            // 旧的站点没有这个接口
+            async let d: D? = try? await api.get("/blocks")
+            let (x, y, z, w) = try await (a, b, c, d)
             withAnimation(loaded ? Theme.spring : nil) {
-                conversations = Self.sorted(x.conversations)
+                if let w { blocked = w.users }
+                conversations = visible(x.conversations)
                 requests = y.requests
                 agents = z.agents
                 loaded = true
@@ -329,7 +339,28 @@ final class Store {
     }
 
     private func put(_ c: Conversation) {
-        conversations = Self.sorted(conversations.filter { $0.id != c.id } + [c])
+        conversations = visible(conversations.filter { $0.id != c.id } + [c])
+    }
+
+    /// 和拉黑的人的私聊不显示
+    private func visible(_ list: [Conversation]) -> [Conversation] {
+        Self.sorted(list.filter { c in !(c.kind == "direct" && c.members.contains { m in blocked.contains { $0.id == m.id } }) })
+    }
+
+    /// 举报过的，和拉黑的人、他的 Bot 发的，都不显示
+    func hides(_ m: Message, in c: Conversation?) -> Bool {
+        if reported.contains(m.id) { return true }
+        guard !blocked.isEmpty, m.system == nil else { return false }
+        let owner = c?.member(m.senderId)?.ownerId
+        return blocked.contains { $0.id == m.senderId || $0.id == owner }
+    }
+
+    /// 会话里要显示的消息
+    func shown(_ id: String) -> [Message] {
+        let list = messages[id] ?? []
+        guard !(blocked.isEmpty && reported.isEmpty) else { return list }
+        let c = conversation(id)
+        return list.filter { !hides($0, in: c) }
     }
 
     private static func sorted(_ list: [Conversation]) -> [Conversation] { list.sorted { $0.lastAt > $1.lastAt } }
@@ -341,8 +372,8 @@ final class Store {
 
     func unread(_ c: Conversation) -> Int {
         guard c.readSeq < c.lastSeq else { return 0 }
-        guard let list = messages[c.id] else { return 1 }
-        return list.count { $0.seq > c.readSeq && $0.senderId != me.id && $0.system == nil }
+        guard messages[c.id] != nil else { return 1 }
+        return shown(c.id).count { $0.seq > c.readSeq && $0.senderId != me.id && $0.system == nil }
     }
 
     private func syncBadge() { Notices.badge(conversations.reduce(0) { $0 + unread($1) }) }
@@ -360,7 +391,7 @@ final class Store {
 
     private func cards(_ match: (Card, Member?) -> Bool) -> [CardRef] {
         conversations.flatMap { c in
-            (messages[c.id] ?? []).suffix(200).compactMap { m in
+            shown(c.id).suffix(200).compactMap { m in
                 guard let card = m.card else { return nil }
                 let sender = c.member(m.senderId)
                 return match(card, sender) ? CardRef(conversation: c, message: m, sender: sender) : nil
@@ -417,7 +448,7 @@ final class Store {
 
     /// 有新消息：App 开着就从顶部弹横幅；在后台、服务器又没配推送，就自己发本地通知
     private func announce(_ id: String, _ m: Message) {
-        guard m.senderId != me.id, m.system == nil, let c = conversation(id) else { return }
+        guard m.senderId != me.id, m.system == nil, let c = conversation(id), !hides(m, in: c) else { return }
         let ref = CardRef(conversation: c, message: m, sender: c.member(m.senderId))
         switch m.card {
         // 任务进度不打扰：在前台有底部那一条，在后台有灵动岛
@@ -546,6 +577,39 @@ final class Store {
         nonisolated struct R: Decodable { var conversation: Conversation }
         let r: R = try await api.send("PATCH", "/conversations/\(id)", ["notifyMode": .string(mode)])
         put(r.conversation)
+    }
+
+    // MARK: 举报、拉黑、删除账号
+
+    /// 这个成员是谁：人就是他自己，Bot 是它的主人。是我自己或会议里的临时席位就没有
+    func person(behind m: Member?) -> (id: String, name: String)? {
+        guard let m else { return nil }
+        let who = m.kind == .human ? (id: m.id, name: m.name) : m.ownerId.map { (id: $0, name: m.ownerName ?? "它的主人") }
+        return who?.id == me.id ? nil : who
+    }
+
+    func report(_ r: Reported, reason: String) async throws {
+        var json: [String: JSON] = ["conversationId": .string(r.conversation), "reason": .string(reason)]
+        if let m = r.message { json["seq"] = .int(m.seq) } else if let m = r.member { json["memberId"] = .string(m.id) }
+        try await api.send("POST", "/reports", json, as: Ignored.self)
+        guard let m = r.message else { return }
+        withAnimation(Theme.spring) { _ = reported.insert(m.id) }
+        UserDefaults.standard.set(Array(reported), forKey: "reported")
+    }
+
+    func block(_ id: String) async throws {
+        try await api.send("POST", "/blocks", ["userId": .string(id)], as: Ignored.self)
+        try await refresh()
+    }
+
+    func unblock(_ id: String) async throws {
+        try await api.send("DELETE", "/blocks/\(id)", as: Ignored.self)
+        try await refresh()
+    }
+
+    func deleteAccount(appleCode: String?) async throws {
+        try await api.send("DELETE", "/me", appleCode.map { ["appleCode": .string($0)] } ?? [:], as: Ignored.self)
+        onSessionEnd()
     }
 
     // MARK: 会议

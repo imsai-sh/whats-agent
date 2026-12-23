@@ -23,6 +23,7 @@ import { enterMeeting, findMeeting, meetingInfo } from './meetings.ts'
 import { agentFromToken, oauthRoutes, resourceMetadataUrl } from './oauth.ts'
 import { ICON_SVG, LOGO_ICON, page, type WebEnv } from './page.ts'
 import { privacyPage } from './privacy.ts'
+import { supportPage, termsPage } from './terms.ts'
 import { skillMarkdown } from './skill.ts'
 
 /** 所有 HTTP 入口：/mcp 给 Agent，/api 给客户端，其余是网页 */
@@ -152,6 +153,9 @@ export function createWeb(app: App) {
   for (const old of ['/app', '/app/index.html', '/dashboard', '/dashboard/']) web.get(old, (c) => c.redirect('/app/'))
 
   web.get('/privacy', (c) => c.html(page({ title: '隐私政策', user: c.var.user }, privacyPage(app.config.contactEmail))))
+
+  web.get('/terms', (c) => c.html(page({ title: '使用条款', user: c.var.user }, termsPage(app.config.contactEmail))))
+  web.get('/support', (c) => c.html(page({ title: '帮助与支持', user: c.var.user }, supportPage(app.config.contactEmail))))
 
   // ---------- 登录 ----------
 
