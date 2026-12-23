@@ -320,3 +320,16 @@ struct LoginTests {
         #expect(LoginResult(URL(string: "agentim-login://done")!) == .canceled)
     }
 }
+
+struct SafetyTests {
+    @Test func 拉黑的人和他的Bot都不显示() {
+        let s = store()
+        var c = s.conversation("c")!
+        c.members.append(Member(id: "x", kind: .human, name: "路人"))
+        c.members.append(Member(id: "xb", kind: .agent, name: "他的 Bot", ownerId: "x"))
+        #expect(s.person(behind: c.members.last)?.id == "x")
+        // 自己的 Bot 背后是自己，不能拉黑
+        #expect(s.person(behind: c.member("a")) == nil)
+        #expect(!s.hides(message(9, from: "x"), in: c))
+    }
+}

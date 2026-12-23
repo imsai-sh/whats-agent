@@ -67,7 +67,7 @@ struct ConversationRow: View {
     var body: some View {
         let c = conversation
         let unread = store.unread(c)
-        let last = store.messages[c.id]?.last
+        let last = store.shown(c.id).last
         HStack(spacing: 14) {
             ConversationAvatar(conversation: c, size: 54)
             VStack(alignment: .leading, spacing: 4) {

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import StoreKit
 
 /// 现在能装到的版本，由服务器公布（deploy/aliyun.mjs ios）
 nonisolated struct Release: Decodable, Equatable, Sendable {
@@ -39,7 +40,14 @@ final class Updates {
         // 连不上就算了，下次回到前台再看
         guard let found = try? await api.release() else { return }
         checked = (api.base, now)
+        // 从 App Store 装的，不能提示去装测试版
+        if found.url.host() == "testflight.apple.com", await !Self.isBeta { return }
         set(found)
+    }
+
+    /// 是不是从 TestFlight 装的
+    private static var isBeta: Bool {
+        get async { (try? await AppTransaction.shared)?.unsafePayloadValue.environment == .sandbox }
     }
 
     func set(_ release: Release?) { self.release = release }

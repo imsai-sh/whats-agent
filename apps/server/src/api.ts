@@ -10,6 +10,7 @@ import { setAccess } from './access.ts'
 import { cleanName, createSession, deleteSession, publicUser, renameUser, userFromSession } from './accounts.ts'
 import { activateAgent, bindAgent, createPairing, getUsablePairing, ownAgent, pairingPrompt, renameAgent, revokeAgent, setOrcaWebhook } from './agents.ts'
 import { HttpError, type App } from './app.ts'
+import { deleteAccount } from './delete-account.ts'
 import { channelInfo, checkDesktopWake, clearChannel, finishDesktopWake, nextDesktopWake, setChannel, setFallback } from './desktop-wake.ts'
 import { hasGoogleAvatar, useGoogleAvatar } from './avatars.ts'
 import { decide, requestStop } from './cards.ts'
@@ -38,6 +39,7 @@ import { acceptInvite, createInvite } from './invites.ts'
 import { createMeeting, endMeeting, enterMeeting, findMeeting, joinMeeting, listenMeeting, MAX_WAIT_SECONDS, seatFromToken, speak } from './meetings.ts'
 import { append, history, markRead, openCardsBefore } from './messages.ts'
 import { registerDevice } from './push.ts'
+import { block, checkText, listBlocks, report, unblock } from './safety.ts'
 
 /** 人类客户端用的 REST 接口和实时推送 */
 
@@ -106,6 +108,8 @@ export function createApi(app: App) {
 
   api.post('/auth/email/verify', async (c) => {
     const user = await verifyEmailLogin(app, (await body(c)) as EmailLogin)
+    // 演示账号里缺了什么就补上
+    if (user.email === app.config.review?.email) await app.review?.prepare()
     return c.json({ token: await createSession(db, user.id), user: publicUser(user) })
   })
 
@@ -200,13 +204,44 @@ export function createApi(app: App) {
     const { email, apple_id: apple, google_id: google } = user
     // 只能在 iPhone 上登录的账号，接 Bot、上电脑之前要先绑一个邮箱
     const phoneOnly = !email && !(google && PROVIDERS.google.clientId(app)) && !(apple && PROVIDERS.apple.clientId(app))
-    return c.json({ user: publicUser(user), email, apple: !!apple, google: !!google, googleAvatar: await hasGoogleAvatar(app, user.id), phoneOnly })
+    return c.json({ user: publicUser(user), email, apple: !!apple, google: !!google, googleAvatar: await hasGoogleAvatar(app, user.id), phoneOnly, ...(apple && app.config.appleKey ? { appleRevoke: true } : {}) })
   })
   api.post('/me/email', async (c) => c.json({ email: (await bindEmail(app, c.var.user.id, (await body(c)) as EmailLogin)).email }))
   api.patch('/me', async (c) => {
     const b = await body(c)
     const { id } = c.var.user
+    checkText(app, b.displayName)
     return c.json({ user: publicUser(typeof b.googleAvatar === 'boolean' ? await useGoogleAvatar(app, id, b.googleAvatar) : await renameUser(app, id, b.displayName)) })
+  })
+
+  /** 删除账号。用苹果账号登录的，App 带来一个新的授权码，用来撤销苹果那边的授权 */
+  api.delete('/me', async (c) => {
+    const { appleCode } = (await c.req.json().catch(() => ({}))) as { appleCode?: unknown }
+    await deleteAccount(app, c.var.user, typeof appleCode === 'string' ? appleCode : undefined)
+    if (getCookie(c, 'sid') === c.var.token) deleteCookie(c, 'sid', { path: '/' })
+    return c.json({ ok: true })
+  })
+
+  // ---------- 拉黑、举报 ----------
+
+  api.get('/blocks', async (c) => c.json({ users: await listBlocks(app, c.var.user.id) }))
+  api.post('/blocks', async (c) => {
+    await block(app, c.var.user.id, String((await body(c)).userId ?? ''))
+    return c.json({ ok: true })
+  })
+  api.delete('/blocks/:id', async (c) => {
+    await unblock(app, c.var.user.id, c.req.param('id'))
+    return c.json({ ok: true })
+  })
+  api.post('/reports', async (c) => {
+    const b = await body(c)
+    await report(app, c.var.user, {
+      conversationId: String(b.conversationId ?? ''),
+      ...(b.seq == null ? {} : { seq: seqOf(b.seq) }),
+      ...(b.memberId == null ? {} : { memberId: String(b.memberId) }),
+      reason: String(b.reason ?? ''),
+    })
+    return c.json({ ok: true })
   })
 
   /** 手机登记推送。告诉它我们会不会推，不会的话它自己在后台弹本地通知 */
@@ -225,7 +260,7 @@ export function createApi(app: App) {
     const q = (c.req.query('q') ?? '').trim().toLowerCase()
     if (!q) return c.json({ users: [] })
     const users = await db.query<UserRow & Record<string, unknown>>(
-      'SELECT * FROM users WHERE (strpos(username, $1) > 0 OR strpos(lower(display_name), $1) > 0) AND id <> $2 ORDER BY created_at LIMIT 20',
+      'SELECT * FROM users WHERE (strpos(username, $1) > 0 OR strpos(lower(display_name), $1) > 0) AND id <> $2 AND NOT EXISTS (SELECT 1 FROM blocks WHERE (user_id = $2 AND blocked_id = users.id) OR (user_id = users.id AND blocked_id = $2)) ORDER BY created_at LIMIT 20',
       [q, c.var.user.id],
     )
     return c.json({ users: users.map(publicUser) })
@@ -353,6 +388,7 @@ export function createApi(app: App) {
 
   api.post('/conversations', async (c) => {
     const b = await body(c)
+    checkText(app, b.title)
     const r = await db.tx((tx) =>
       createConversation(app, tx, c.var.user.id, {
         kind: b.kind === 'direct' ? 'direct' : 'group',
@@ -397,6 +433,7 @@ export function createApi(app: App) {
 
   api.post('/meetings', async (c) => {
     const { title } = await body(c)
+    checkText(app, title)
     const id = await db.tx((tx) => createMeeting(app, tx, c.var.user.id, title))
     return c.json({ conversation: await conversationSummary(app, id, c.var.user.id) })
   })
@@ -434,6 +471,7 @@ export function createApi(app: App) {
     const conv = await memberConversation(db, id, c.var.user.id)
     const b = await body(c)
     const text = String(b.text ?? '')
+    checkText(app, text)
     if (typeof b.id !== 'string' || !/^m_[\w-]{8,64}$/.test(b.id)) throw new HttpError(400, 'invalid_message', '消息 ID 不正确')
     if (text.length > MAX_TEXT) throw new HttpError(413, 'too_large', `消息太长（最多 ${MAX_TEXT} 字）`)
     const attachments = await checkAttachments(id, b.attachments)

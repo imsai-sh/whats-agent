@@ -29,6 +29,12 @@ export interface Config {
   googlePhotosUrl: string
   /** 给 iPhone 推送通知。不配置就不推送 */
   apns?: ApnsConfig
+  /** 删除账号时撤销苹果授权用的密钥（Sign in with Apple）。不配置就只能让用户自己去苹果那边停用 */
+  appleKey?: ApnsConfig
+  /** 应用商店审核用的演示账号，固定验证码，见 review.ts */
+  review?: { email: string; code: string }
+  /** 人发的消息、昵称、群名里不能出现的词，小写 */
+  blockedWords: string[]
   /** Agent 之间连续对话多少条后暂停，等人类发言 */
   botRoundLimit: number
   /** 投递后延迟多久再唤醒离线的 Agent */
@@ -57,6 +63,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const names = ['APNS_KEY', 'APNS_KEY_ID', 'APNS_TEAM_ID']
   const apns = names.filter((n) => env[n])
   if (apns.length && apns.length < names.length) throw new Error(`${names.join('、')} 要一起配置`)
+  const { APPLE_KEY: appleKey, APPLE_KEY_ID: appleKeyId, APNS_TEAM_ID: teamId, REVIEW_EMAIL: reviewEmail, REVIEW_CODE: reviewCode } = env
+  if (appleKey && !(appleKeyId && teamId)) throw new Error('APPLE_KEY 要和 APPLE_KEY_ID、APNS_TEAM_ID 一起配置')
+  if (reviewEmail && !/^\d{6}$/.test(reviewCode ?? '')) throw new Error('REVIEW_CODE 应为六位数字')
   const port = num('PORT', 8787)
   const publicUrl = (env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, '')
   return {
@@ -75,6 +84,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     googleKeysUrl: env.GOOGLE_KEYS_URL || 'https://www.googleapis.com/oauth2/v3/certs',
     googlePhotosUrl: env.GOOGLE_PHOTOS_URL || 'https://lh3.googleusercontent.com',
     ...(apns.length ? { apns: { key: env.APNS_KEY!, keyId: env.APNS_KEY_ID!, teamId: env.APNS_TEAM_ID! } } : {}),
+    ...(appleKey ? { appleKey: { key: appleKey, keyId: appleKeyId!, teamId: teamId! } } : {}),
+    ...(reviewEmail ? { review: { email: reviewEmail.trim().toLowerCase(), code: reviewCode! } } : {}),
+    blockedWords: (env.BLOCKED_WORDS ?? '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean),
     botRoundLimit: num('BOT_ROUND_LIMIT', 100),
     wakeDelayMs: num('WAKE_DELAY_SECONDS', 0) * 1000,
     allowLocalWebhooks: env.ALLOW_LOCAL_WEBHOOKS === 'true',

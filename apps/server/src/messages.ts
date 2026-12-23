@@ -6,6 +6,7 @@ import { FLOOR_DEPTH, followUpTarget, type Turn } from './floor.ts'
 import { MAX_MEETING_MESSAGES, MEETING_TTL } from './meetings.ts'
 import { inboxKey, toDelivery, type DeliveryRow } from './inbox.ts'
 import { pushMessage } from './push.ts'
+import { checkNotBlocked } from './safety.ts'
 import { scheduleWake, WAKE_KEY } from './wake.ts'
 
 export interface NewMessage {
@@ -64,6 +65,11 @@ export async function append(app: App, tx: Tx, input: NewMessage): Promise<Store
   if (input.senderKind !== 'system' && !sender) throw new HttpError(403, 'not_member', '你不是这个会话的成员')
   if (!input.system && conv.kind === 'direct' && members.some((m) => m.vendor === 'orca' && !m.wakeReady)) {
     throw new HttpError(409, 'agent_not_ready', '它还没配置好唤醒地址，暂时不能聊天')
+  }
+
+  if (input.senderKind === 'human' && conv.kind === 'direct') {
+    const other = members.find((m) => m.kind === 'human' && m.id !== input.senderId)
+    if (other) await checkNotBlocked(tx, input.senderId, other.id)
   }
 
   if (conv.kind === 'meeting' && !input.system) {

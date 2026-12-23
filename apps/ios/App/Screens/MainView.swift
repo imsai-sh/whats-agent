@@ -33,6 +33,7 @@ struct MainView: View {
                 case .center: CenterView()
                 case .bot(let id): BotDetailView(id: id)
                 case .join(let code): JoinView(code: code)
+                case .report(let target): ReportView(target: target)
                 }
             }
             .environment(store).environment(router)

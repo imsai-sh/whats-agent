@@ -213,10 +213,13 @@ Orca Cloud 收到事件类型、随机请求编号和待取数量。Bot 通过 M
 | `CONTACT_EMAIL` | 写在隐私政策（`/privacy`）里的联系邮箱，用户来信要求导出数据或删除账号。隐私政策里的服务商和服务器所在地写的是我们自己的站点，部署前请在 `apps/server/src/privacy.ts` 里改成你的 |
 | `APPLE_APP_ID` | iPhone App 的 Bundle ID，苹果账号登录只认发给它的令牌。自己签名打包时改成你的，默认 `com.wsw.whatsagent` |
 | `APPLE_WEB_ID` | 网页和桌面版苹果账号登录用的 Services ID，见[苹果登录](#苹果登录)。不配置就不显示这个登录方式，iPhone App 不受影响 |
+| `APPLE_KEY`、`APPLE_KEY_ID` | 开启了 Sign in with Apple 的密钥（`.p8` 去掉首尾两行、连成一行）和密钥 ID，团队 ID 用 `APNS_TEAM_ID`。配置后，用苹果登录的人在 iPhone 上删除账号时会同时撤销苹果授权；不配置也能删除账号，只是苹果那边的授权要自己去系统设置里取消 |
 | `GOOGLE_CLIENT_ID` | Google 账号登录用的 OAuth 客户端 ID，见[Google 登录](#google-登录)。不配置就不显示这个登录方式 |
 | `GOOGLE_KEYS_URL` | Google 登录公钥的地址。服务器连不上 Google 时换成中转地址 |
 | `GOOGLE_PHOTOS_URL` | 取 Google 头像的地址。服务器连不上 Google 时换成中转地址 |
 | `APNS_KEY`、`APNS_KEY_ID`、`APNS_TEAM_ID` | 给 iPhone App 推送通知用的密钥（`.p8` 文件去掉首尾两行、连成一行）、密钥 ID 和团队 ID。不配置就不推送 |
+| `BLOCKED_WORDS` | 敏感词，用英文逗号分隔。人发的消息和昵称里带有这些词会被拒绝 |
+| `REVIEW_EMAIL`、`REVIEW_CODE` | 给应用商店审核人员用的演示账号：用这个邮箱和固定的六位验证码登录，不发邮件，里面有按脚本回复的演示 Bot。两个都配置才启用 |
 | `TRUST_PROXY` | 前面有反向代理时设为 `true`，用来识别真实 IP |
 | `HOST`、`PORT` | 监听地址，默认 `0.0.0.0:8787` |
 | `BOT_ROUND_LIMIT` | Bot 之间最多连续对话多少条，默认 100 |

@@ -38,7 +38,7 @@ struct ChatView: View {
     }
 
     private func content(_ c: Conversation) -> some View {
-        let list = Message.displayOrder(store.messages[id] ?? [])
+        let list = Message.displayOrder(store.shown(id))
         let sending = store.outgoing[id] ?? []
         let rows = list.map { Row(m: $0) } + sending.map { Row(m: $0.message(in: id, from: store.me.id), outgoing: $0) }
         let cut = start(in: list)
@@ -195,7 +195,7 @@ struct ChatView: View {
     }
 
     private func older() {
-        let list = Message.displayOrder(store.messages[id] ?? [])
+        let list = Message.displayOrder(store.shown(id))
         let cut = start(in: list)
         guard !loadingOlder, opened != nil, cut < list.count, cut > 0 || hasOlder else { return }
         loadingOlder = true
@@ -203,7 +203,7 @@ struct ChatView: View {
         Task {
             // 本地还有就先用本地的
             if cut == 0 { hasOlder = (try? await store.loadOlder(id)) ?? true }
-            let list = Message.displayOrder(store.messages[id] ?? [])
+            let list = Message.displayOrder(store.shown(id))
             let at = list.firstIndex { $0.id == anchor.id } ?? 0
             if at > 0 {
                 from = Self.place(list[max(0, at - Self.page)])
@@ -487,6 +487,10 @@ struct MessageRow: View, Equatable {
     private var line: some View { Rectangle().fill(Theme.link.opacity(0.35)).frame(height: 1) }
     private func note(_ s: String) -> some View { Text(s).font(.caption).foregroundStyle(Theme.secondary) }
 
+    private func reportButton(_ sender: Member?) -> some View {
+        Button("举报", systemImage: "exclamationmark.bubble", role: .destructive) { router.sheet = .report(Reported(conversation: conversation.id, message: m, member: sender)) }
+    }
+
     @ViewBuilder private func bubble(_ sender: Member?, mine: Bool) -> some View {
         switch m.card {
         case .task(let t): TaskCardView(m: m, card: t, sender: sender)
@@ -499,7 +503,9 @@ struct MessageRow: View, Equatable {
                         if let p = f.preview { SentPicture(image: p) } else { FileLabel(name: f.name, note: Format.size(f.data.count), icon: "arrow.up.circle") }
                     }
                 }
-                ForEach(m.body?.attachments ?? []) { AttachmentView(a: $0, conversation: conversation.id) }
+                ForEach(m.body?.attachments ?? []) { a in
+                    if mine { AttachmentView(a: a, conversation: conversation.id) } else { AttachmentView(a: a, conversation: conversation.id).contextMenu { reportButton(sender) } }
+                }
                 if !text.isEmpty {
                     RichTextView(text: text, names: conversation.members.map(\.name), me: conversation.member(store.me.id)?.name, mine: mine)
                         .padding(.horizontal, 15).padding(.vertical, 10)
@@ -510,6 +516,7 @@ struct MessageRow: View, Equatable {
                             Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
                             ShareLink("分享", item: text)
                             if let sender, !mine, conversation.isGroup { Button("@\(sender.name)", systemImage: "at") { onMention(sender) } }
+                            if !mine { reportButton(sender) }
                         }
                 }
                 if let task = m.body?.task { TraceView(task: task).padding(.leading, 6) }

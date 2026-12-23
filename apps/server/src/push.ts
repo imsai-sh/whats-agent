@@ -144,7 +144,8 @@ export function pushMessage(app: App, conv: ConversationRow, members: MemberRow[
   const { apns } = app
   const to = apns ? recipients(conv, members, m) : []
   if (!apns || !to.length) return
-  const sender = members.find((x) => x.id === m.senderId)?.name ?? ''
+  const from = members.find((x) => x.id === m.senderId)
+  const sender = from?.name ?? ''
   const alert = { title: conv.kind === 'direct' ? sender : `${sender} · ${conv.title}`, body: preview(m) }
 
   const run = async () => {
@@ -154,8 +155,8 @@ export function pushMessage(app: App, conv: ConversationRow, members: MemberRow[
            WHERE x.member_id = d.user_id AND n.sender_id <> d.user_id AND n.system IS NULL
         ) AS badge
          FROM devices d JOIN members r ON r.member_id = d.user_id AND r.conversation_id = $1 AND r.read_seq < $2
-        WHERE d.user_id = ANY($3)`,
-      [conv.id, m.seq, to],
+        WHERE d.user_id = ANY($3) AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = d.user_id AND b.blocked_id = ANY($4))`,
+      [conv.id, m.seq, to, [m.senderId, from?.ownerId ?? m.senderId]],
     )
     await Promise.all(
       devices.map(async (d) => {
