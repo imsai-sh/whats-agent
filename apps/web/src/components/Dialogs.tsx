@@ -36,18 +36,61 @@ export function RequestRows({ client, requests }: { client: ChatClient; requests
 
 // ---------------- 邀请链接 ----------------
 
-/** 扫码或点链接，登录后就进来。conv 不传时是邀请对方和我私聊 */
-export function InviteDialog({ client, conv, onClose }: { client: ChatClient; conv?: ConversationSummary; onClose: () => void }) {
+export function InviteDialog({ client, conv, onClose }: { client: ChatClient; conv: ConversationSummary; onClose: () => void }) {
+  return (
+    <Modal title={`邀请加入「${conv.title}」`} onClose={onClose}>
+      <p className="hint">对方扫码或打开链接，登录后就能进群。新成员能看到群里之前的消息。</p>
+      <InviteCard client={client} conversationId={conv.id} />
+    </Modal>
+  )
+}
+
+/** 搜对方的昵称或用户名，或者让对方扫我的码 */
+export function AddFriendDialog({ client, onClose, onOpen }: { client: ChatClient; onClose: () => void; onOpen: (userId: string) => void }) {
+  const [query, setQuery] = useState('')
+  const { q, users, failed, searching } = usePeopleSearch(client, query)
+  return (
+    <Modal title="添加朋友" onClose={onClose}>
+      <div className="add-friend">
+        <label className="search">
+          <Icon name="search" size={16} />
+          <input type="search" autoFocus placeholder="搜对方的昵称或用户名" aria-label="搜对方的昵称或用户名" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        {q ? (
+          <div className="rows">
+            {users?.map((u) => (
+              <div key={u.id} className="row-item">
+                <Avatar name={u.displayName} id={u.id} avatar={u.avatar} size={36} />
+                <span className="row-main">{u.displayName}<span className="row-sub block">@{u.username}</span></span>
+                <button className="btn ghost small" onClick={() => onOpen(u.id)}>聊天</button>
+              </div>
+            ))}
+            {!users?.length && (
+              <p className="empty-list" role="status">{failed ? '暂时无法搜索，请稍后再试' : searching ? '搜索中…' : '没有找到。核对一下用户名，或者把你的邀请链接发给对方'}</p>
+            )}
+          </div>
+        ) : (
+          <>
+            <p className="hint">或者让对方扫码、打开链接，登录后就能和你聊天。朋友也可以搜你的用户名 <b>@{client.me.username}</b>。</p>
+            <InviteCard client={client} />
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** 二维码和链接。不带会话时，对方进来是和我私聊 */
+function InviteCard({ client, conversationId }: { client: ChatClient; conversationId?: string }) {
   const [invite, setInvite] = useState<Invite>()
   const { error, run } = useAsync()
   const { copied, copy } = useCopy()
   useEffect(() => {
-    void run(async () => setInvite(await client.invite(conv?.id)))
+    void run(async () => setInvite(await client.invite(conversationId)))
   }, [])
 
   return (
-    <Modal title={conv ? `邀请加入「${conv.title}」` : '邀请朋友'} onClose={onClose}>
-      <p className="hint">对方扫码或打开链接，登录后就能{conv ? '进群' : '和你聊天'}。{conv && '新成员能看到群里之前的消息。'}</p>
+    <>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="qr">{invite ? <QrCode text={invite.url} /> : !error && <span className="spinner" />}</div>
       {invite && (
@@ -61,7 +104,7 @@ export function InviteDialog({ client, conv, onClose }: { client: ChatClient; co
           <p className="hint small">{new Date(invite.expiresAt).toLocaleDateString('zh-CN')} 前有效。{localOnly && '现在用的是本机地址，手机和其他电脑打不开这个链接。'}</p>
         </>
       )}
-    </Modal>
+    </>
   )
 }
 

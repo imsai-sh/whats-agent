@@ -4,17 +4,15 @@ struct ChatsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(Updates.self) private var updates
-    @State private var query = ""
 
     var body: some View {
         @Bindable var router = router
         let chats = store.conversations.filter { $0.meeting == nil }
-        let list = chats.filter { query.isEmpty || $0.title(for: store.me.id).localizedCaseInsensitiveContains(query) }
         NavigationStack(path: $router.path) {
             List {
-                if query.isEmpty, let release = updates.notice { UpdateRow(release: release).plainRow() }
-                if store.loaded, query.isEmpty, !chats.isEmpty, !chats.contains(where: \.isGroup) { StartRow().plainRow() }
-                ForEach(list) { c in
+                if let release = updates.notice { UpdateRow(release: release).plainRow() }
+                if store.loaded, !chats.isEmpty, !chats.contains(where: \.isGroup) { StartRow().plainRow() }
+                ForEach(chats) { c in
                     Button { router.path = [c.id] } label: { ConversationRow(conversation: c) }
                         .buttonStyle(RowStyle()).plainRow()
                 }
@@ -23,8 +21,7 @@ struct ChatsView: View {
             .scrollContentBackground(.hidden)
             .background { Backdrop(live: store.running.first.map { Vendor.of($0.sender?.vendor).color }) }
             .refreshable { try? await store.refresh(reload: true) }
-            .searchable(text: $query, prompt: "搜索会话")
-            .overlay { if store.loaded, chats.isEmpty { Welcome() } else if !query.isEmpty, list.isEmpty { ContentUnavailableView.search(text: query) } }
+            .overlay { if store.loaded, chats.isEmpty { Welcome() } }
             .navigationTitle("消息")
             .navigationSubtitle(store.connected ? "" : "正在连接…")
             .toolbar {
@@ -33,6 +30,7 @@ struct ChatsView: View {
                         Button("拉个群做件事", systemImage: "person.3") { router.sheet = .start }
                         Button("接入新 Bot", systemImage: "sparkles") { router.sheet = .connect }
                         Button("发起聊天", systemImage: "bubble.left.and.bubble.right") { router.sheet = .newChat }
+                        Button("添加朋友", systemImage: "person.badge.plus") { router.sheet = .addFriend }
                         Button("用邀请链接加入", systemImage: "link") { router.sheet = .join("") }
                     }
                 }

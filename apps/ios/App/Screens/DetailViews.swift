@@ -309,17 +309,32 @@ private struct AddMembersView: View {
     }
 }
 
-/// 邀请二维码。不带会话时，扫码的人和我开始私聊
+/// 用二维码请人进群
 struct InviteView: View {
+    var conversation: Conversation
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("加入「\(conversation.title)」").font(.title2.bold()).padding(.top, 30)
+            InviteCard(conversationId: conversation.id, hint: "对方用相机扫一下，登录后就能进")
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .background { Backdrop() }
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+    }
+}
+
+/// 邀请二维码和链接。不带会话时，扫码的人和我开始私聊
+struct InviteCard: View {
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    var conversation: Conversation?
+    var conversationId: String?
+    var hint: String
     @State private var invite: Invite?
     @State private var runner = Runner()
 
     var body: some View {
         VStack(spacing: 20) {
-            Text(conversation.map { "加入「\($0.title)」" } ?? "和我聊天").font(.title2.bold()).padding(.top, 30)
             Group {
                 if let invite, let qr = Self.qr(invite.url) {
                     Image(uiImage: qr).interpolation(.none).resizable().scaledToFit().padding(20).background(.white, in: .rect(cornerRadius: 28)).transition(.blurReplace)
@@ -327,7 +342,7 @@ struct InviteView: View {
                 } else { RoundedRectangle(cornerRadius: 28).fill(Theme.raised).overlay { ProgressView() } }
             }
             .frame(width: 250, height: 250)
-            Text("对方用相机扫一下，登录后就能进").font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(hint).font(.subheadline).foregroundStyle(Theme.secondary)
             if let invite, let url = URL(string: invite.url) {
                 HStack(spacing: 12) {
                     ShareLink(item: url) { Label("分享链接", systemImage: "square.and.arrow.up") }.buttonStyle(SolidStyle())
@@ -335,13 +350,10 @@ struct InviteView: View {
                 }
             }
             ErrorText(text: runner.error).padding(.horizontal)
-            Spacer()
         }
         .frame(maxWidth: .infinity)
-        .background { Backdrop() }
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         .animation(Theme.spring, value: invite)
-        .onAppear { runner.run { invite = try await store.invite(conversation?.id) } }
+        .onAppear { if invite == nil { runner.run { invite = try await store.invite(conversationId) } } }
     }
 
     private static func qr(_ text: String) -> UIImage? {
@@ -464,9 +476,9 @@ struct NewChatView: View {
 struct MeView: View {
     @Environment(Session.self) private var session
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
     @State private var renaming = false
     @State private var name = ""
-    @State private var inviting = false
     @State private var binding = false
     @FocusState private var focus: EmailForm.Field?
     @State private var leaving = false
@@ -484,7 +496,7 @@ struct MeView: View {
                     Text("@\(store.me.username)").font(.subheadline).foregroundStyle(Theme.secondary)
                 }.frame(maxWidth: .infinity).padding(.bottom, 4).listRowBackground(Color.clear)
                 if let e = runner.error { ErrorText(text: e).listRowBackground(Color.clear) }
-                Section { Button("让朋友扫码加我", systemImage: "qrcode") { inviting = true } }.listRowBackground(Theme.raised.opacity(0.85))
+                Section { Button("添加朋友", systemImage: "person.badge.plus") { router.sheet = .addFriend } }.listRowBackground(Theme.raised.opacity(0.85))
                 Section {
                     Picker("外观", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue) } }.tint(Theme.secondary)
                 }.listRowBackground(Theme.raised.opacity(0.85))
@@ -509,7 +521,6 @@ struct MeView: View {
             .scrollContentBackground(.hidden)
             .background { Backdrop() }
             .navigationTitle("我").navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $inviting) { InviteView().environment(store) }
             .sheet(isPresented: $binding) {
                 VStack(spacing: 20) {
                     Text("绑定邮箱").font(.title2.bold())

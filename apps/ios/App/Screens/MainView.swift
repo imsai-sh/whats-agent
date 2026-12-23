@@ -28,8 +28,8 @@ struct MainView: View {
                 case .newChat: NewChatView()
                 case .startMeeting: StartMeetingView()
                 case .joinMeeting: JoinMeetingView()
-                case .invite: InviteView()
-                case .inviteTo(let id): InviteView(conversation: store.conversation(id))
+                case .addFriend: AddFriendView()
+                case .inviteTo(let id): if let c = store.conversation(id) { InviteView(conversation: c) }
                 case .center: CenterView()
                 case .bot(let id): BotDetailView(id: id)
                 case .join(let code): JoinView(code: code)

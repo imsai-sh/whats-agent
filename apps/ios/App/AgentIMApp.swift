@@ -30,7 +30,7 @@ struct AgentIMApp: App {
 final class Router {
     enum Tab: Hashable { case chats, meetings, contacts, me }
     enum Sheet: Identifiable, Hashable {
-        case start, connect, newChat, startMeeting, joinMeeting, invite, inviteTo(String), center, bot(String), join(String), report(Reported)
+        case start, connect, newChat, startMeeting, joinMeeting, addFriend, inviteTo(String), center, bot(String), join(String), report(Reported)
         var id: Self { self }
     }
 
