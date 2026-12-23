@@ -1,0 +1,5 @@
+#!/bin/sh
+echo "$(basename "$0") $*" >> "$FAKE_LOG"
+[ "$FAKE_BUSY" ] && [ "$1 $2" = "gateway restart" ] && exit 1
+[ "$1 $2" = "config get" ] && echo '{"ownerAllowFrom":["telegram:1"]}'
+exit 0

@@ -1,0 +1,95 @@
+import { useState } from 'react'
+import type { ConversationSummary, Member } from '@agent-im/protocol'
+import type { ChatClient } from '../lib/client.ts'
+import { deafTo, useClientState } from '../lib/view.ts'
+import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
+import { AddMembersDialog, InviteDialog, NotifyModePicker, type Pick } from './Dialogs.tsx'
+import { Icon, MachineTag, Switch, useAsync, type Point } from './ui.tsx'
+
+/** 聊天右上角「…」打开的详情栏 */
+export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSettings, onNewGroup }: {
+  client: ChatClient
+  conv: ConversationSummary
+  pinned: boolean
+  onPin: () => void
+  onClose: () => void
+  onProfile: (m: Member, at: Point) => void
+  onSettings: (id: string) => void
+  onNewGroup: (p: Pick) => void
+}) {
+  const [adding, setAdding] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  const { error, run } = useAsync()
+  const { agents } = useClientState(client)
+  const me = client.me.id
+  const group = conv.kind !== 'direct'
+  const { meeting } = conv
+  const where = meeting ? '会议' : '群聊'
+  const other = group ? undefined : conv.members.find((m) => m.id !== me)
+  const members = other ? [other] : conv.members
+
+  function remove(m: Member) {
+    if (confirm(m.id === me ? `确定退出这个${where}？` : `把 ${m.name} 移出${where}？`)) void run(() => client.removeMember(conv.id, m.id))
+  }
+
+  const deaf = deafTo(conv, me)
+  return (
+    <aside className="info" aria-label="聊天详情">
+      <div className="info-head">
+        <b>{group ? `${where}详情` : '聊天详情'}</b>
+        <button className="icon-btn" aria-label="关闭" onClick={onClose}><Icon name="close" size={18} /></button>
+      </div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+
+      <section>
+        {group && (
+          <div className="info-label">
+            成员 {conv.members.length}
+            {!meeting && <span className="links">
+              <button className="link" onClick={() => setInviting(true)}>邀请链接</button>
+              <button className="link" onClick={() => setAdding(true)}>添加成员</button>
+            </span>}
+          </div>
+        )}
+        {members.map((m) => (
+          <div key={m.id} className="member">
+            <button className="member-open" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onProfile(m, { x: r.left, y: r.bottom }) }}>
+              <Avatar name={m.name} id={m.id} kind={m.kind} avatar={m.avatar} vendor={m.vendor} online={m.kind === 'agent' ? m.online : undefined} size={36} />
+              <span className="row-main">
+                <span className="member-name">{m.name}{m.id === me && '（我）'}</span>
+                {m.kind === 'agent' && (
+                  <span className="row-sub block">{m.seat ? `临时参会 · ${m.online ? '在线' : '离线'}` : `${VENDOR_LABEL[m.vendor ?? 'custom']} · ${m.ownerId === me ? '我的 Bot' : `${m.ownerName} 的 Bot`}`}</span>
+                )}
+                <MachineTag name={agents.find((a) => a.id === m.id)?.machine} />
+              </span>
+            </button>
+            {/* 是否有权限由服务端判断：移出自己的 Bot、群主移出任何人 */}
+            {group && m.id !== me && (!meeting || meeting.hostId === me) && <button className="link remove" aria-label={`移出 ${m.name}`} onClick={() => remove(m)}>移出</button>}
+          </div>
+        ))}
+      </section>
+
+      {!meeting && <section>
+        <Switch label="置顶聊天" checked={pinned} onChange={onPin} />
+      </section>}
+      {group && !meeting && <section>
+        <NotifyModePicker value={conv.notifyMode} onChange={(mode) => void run(() => client.setNotifyMode(conv.id, mode))} />
+        {deaf.length > 0 && <p className="hint small">{deaf.map((m) => m.name).join('、')} 只听自己主人的。</p>}
+      </section>}
+
+      <section className="info-actions">
+        {other?.kind === 'agent' && other.ownerId === me && (
+          <button className="menu-item" onClick={() => onSettings(other.id)}><Icon name="gear" size={18} />Bot 设置</button>
+        )}
+        {other && (
+          <button className="menu-item" onClick={() => onNewGroup({ id: other.id, kind: other.kind, name: other.name, avatar: other.avatar, vendor: other.vendor })}>
+            <Icon name="group" size={18} />和 TA 创建群聊
+          </button>
+        )}
+        {group && <button className="menu-item danger" onClick={() => remove(conv.members.find((m) => m.id === me)!)}><Icon name="logout" size={18} />退出{where}</button>}
+      </section>
+      {inviting && <InviteDialog client={client} conv={conv} onClose={() => setInviting(false)} />}
+      {adding && <AddMembersDialog client={client} conv={conv} onClose={() => setAdding(false)} />}
+    </aside>
+  )
+}

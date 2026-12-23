@@ -1,0 +1,8 @@
+// 默认连本机的开发服务。自己的站点地址、签名团队写在 Local.xcconfig（不进 Git），例如：
+//   SERVER_URL = https:/$()/chat.example.com
+//   DEVELOPMENT_TEAM = ABCDE12345
+// xcconfig 里 // 是注释，所以网址中间要插一个空的 $()
+SERVER_URL = http:/$()/localhost:8787
+APP_BUNDLE_ID = com.wsw.whatsagent
+
+#include? "Local.xcconfig"

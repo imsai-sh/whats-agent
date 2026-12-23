@@ -1,0 +1,70 @@
+import { find } from './exec.ts'
+
+/** 自己不带 Computer Use 的 Agent，借 Orca 的命令行操作电脑。Orca 桌面版要开着 */
+
+const IN_APP = '/Applications/Orca.app/Contents/Resources/bin/orca'
+
+/** 优先用 App 里的：装在系统路径上的那个链接可能是坏的 */
+export const findOrca = async () => (await find(IN_APP)) ?? (await find('orca'))
+
+const COMMON = ['--app', '--json', '--no-screenshot', '--full-tree', '--window-id', '--window-index', '--screenshot-max-edge', '--screenshot-format', '--screenshot-scale']
+const ALONE = ['--json', '--no-screenshot', '--full-tree']
+const POINT = ['--element-index', '--x', '--y']
+/** 能用的命令和参数。菜单、拖动、辅助功能的附加操作（归档、删除对话都在里面）不给用 */
+const VERBS: Record<string, string[]> = {
+  'get-app-state': [...COMMON, '--query', '--max-elements', '--element-index'],
+  'list-windows': COMMON,
+  wait: [...COMMON, '--text', '--enabled', '--window-title', '--timeout'],
+  scroll: [...COMMON, ...POINT, '--direction', '--pages'],
+  click: [...COMMON, ...POINT, '--click-count'],
+  'set-value': [...COMMON, '--element-index', '--value'],
+  'type-text': [...COMMON, '--element-index', '--text'],
+  'paste-text': [...COMMON, '--text'],
+  'press-key': [...COMMON, '--key'],
+  hotkey: [...COMMON, '--key'],
+}
+export const ORCA_VERBS = Object.keys(VERBS)
+
+const SEND = /^(?:(?:cmdorctrl|cmd|command|meta|ctrl|control)\+)?(?:return|enter)$/i
+/** 新建、搜索、切换对话要用的。退出、关窗口、删除不行 */
+const KEYS = /^(?:tab|escape|esc|(?:arrow)?(?:up|down|left|right)|page_?(?:up|down)|home|end|(?:cmdorctrl|cmd|command|meta)\+[nkfl])$/i
+
+/** look：看或点；type：写入那句话；send：按回车 */
+export type OrcaAction = 'look' | 'type' | 'send'
+
+/**
+ * 这条命令在做什么，不允许的返回 undefined：只能对指定的 App，只能输入那句固定的话。
+ * 窗口里的文字可能是别人写的，不能让 Agent 被它带着去做别的
+ */
+export function orcaAction(command: string, orcaPath: string, bundle: string, text: string): OrcaAction | undefined {
+  let rest = command.trim()
+  if (rest.startsWith(`"${orcaPath}"`)) rest = rest.slice(orcaPath.length + 2)
+  else if (rest.startsWith(orcaPath)) rest = rest.slice(orcaPath.length)
+  else return
+  if (rest.includes('\n') || /[\\$`;&|<>(){}*?!#~]/.test(rest.replace(/'[^']*'|"[^"\\$`]*"/g, ''))) return
+  const args = rest.match(/'[^']*'|"[^"\\$`]*"|[^\s'"]+|\S/g)?.map((a) => (/^(['"]).*\1$/s.test(a) ? a.slice(1, -1) : a)) ?? []
+  const [computer, verb = '', ...flags] = args
+  if (computer !== 'computer') return
+  if (flags.length === 1 && flags[0] === '--help') return Object.hasOwn(VERBS, verb) ? 'look' : undefined
+  const allowed = Object.hasOwn(VERBS, verb) ? VERBS[verb]! : []
+  const given = new Map<string, string>()
+  for (let i = 0; i < flags.length; i++) {
+    const name = flags[i]!
+    if (!allowed.includes(name) || given.has(name)) return
+    given.set(name, ALONE.includes(name) ? '' : (flags[++i] ?? ''))
+  }
+  if (given.get('--app') !== bundle) return
+  switch (verb) {
+    case 'set-value':
+      return given.get('--value') === text ? 'type' : undefined
+    case 'type-text':
+    case 'paste-text':
+      return given.get('--text') === text ? 'type' : undefined
+    case 'press-key':
+    case 'hotkey': {
+      const key = given.get('--key') ?? ''
+      return SEND.test(key) ? 'send' : KEYS.test(key) ? 'look' : undefined
+    }
+  }
+  return 'look'
+}

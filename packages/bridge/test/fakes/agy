@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// 假的 ACP Agent：按提示词里的指令演一段
+import { createInterface } from 'node:readline'
+
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+const update = (u) => send({ method: 'session/update', params: { sessionId: 's1', update: u } })
+const say = (messageId, text) => update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } })
+const waiting = new Map()
+let cancelled = () => {}
+let asked = 100
+
+async function permit(toolCall) {
+  update({ sessionUpdate: 'tool_call', status: 'pending', ...toolCall })
+  const id = asked++
+  send({ id, method: 'session/request_permission', params: { sessionId: 's1', toolCall: { toolCallId: toolCall.toolCallId }, options: [{ optionId: 'always', kind: 'allow_always' }, { optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } })
+  const { outcome } = await new Promise((r) => waiting.set(id, r))
+  update({ sessionUpdate: 'tool_call_update', toolCallId: toolCall.toolCallId, status: outcome.optionId === 'yes' ? 'completed' : 'failed' })
+  return outcome.optionId ?? outcome.outcome
+}
+
+const run = (id, CommandLine, more) => permit({ toolCallId: id, kind: 'execute', title: CommandLine, rawInput: { CommandLine, ...more } })
+
+const handlers = {
+  initialize: () => ({ protocolVersion: 1, agentCapabilities: {} }),
+  'session/new': () => {
+    if (process.env.FAKE_LOGGED_OUT) throw { code: -32000, message: 'Authentication required' }
+    return { sessionId: 'new', modes: { currentModeId: 'auto', availableModes: [{ id: 'default' }, { id: 'auto' }] } }
+  },
+  'session/resume': ({ sessionId }) => {
+    if (sessionId === 'gone') throw { code: -32002, message: 'not found' }
+    return {}
+  },
+  'session/set_mode': ({ modeId }) => (say('m0', `[模式 ${modeId}]`), {}),
+  'session/list': () => ({ sessions: [{ sessionId: 'a', cwd: '/a', updatedAt: '2026-01-02T00:00:00Z' }, { sessionId: 'b', cwd: '/b' }] }),
+  async 'session/prompt'({ prompt: [{ text }], sessionId }) {
+    process.stdout.write('这一行是日志\n')
+    if (text.includes('干活')) {
+      say('m1', '我先看看。')
+      const got = [await run('1', 'npm test'), await run('2', 'npm publish', { BypassSandbox: true }), await run('3', 'git clone /src/app app-fix', { BypassSandbox: true })]
+      got.push(await permit({ toolCallId: '4', kind: 'edit', title: 'File', locations: [{ path: process.cwd() + '/a.ts' }] }))
+      got.push(await permit({ toolCallId: '5', kind: 'edit', title: 'File', locations: [{ path: process.cwd() + '/x/.git/hooks/pre-commit' }] }))
+      say('m2', '做完')
+      say('m2', `了：${got.join(',')}`)
+    } else if (text.includes('被拒绝就闭嘴')) await run('1', 'rm -rf /', { BypassSandbox: true })
+    else if (text.includes('很久')) await new Promise((r) => (cancelled = r))
+    else say('m1', `会话 ${sessionId}`)
+    return { stopReason: 'end_turn' }
+  },
+}
+
+createInterface({ input: process.stdin }).on('line', async (line) => {
+  const m = JSON.parse(line)
+  if (m.method === 'session/cancel') return cancelled()
+  if (!m.method) return waiting.get(m.id)(m.result)
+  try {
+    send({ id: m.id, result: await handlers[m.method](m.params) })
+  } catch (error) {
+    send({ id: m.id, error })
+  }
+})

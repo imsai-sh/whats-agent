@@ -1,0 +1,6 @@
+*.xcodeproj/
+Config/Local.xcconfig
+build/
+App/Info.plist
+Widgets/Info.plist
+App/AgentIM.entitlements

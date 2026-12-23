@@ -1,0 +1,9 @@
+// 部署步骤见 README 的「发信」。域名和发件人在命令行里指定
+{
+  "name": "agent-im-mail",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_email": [{ "name": "EMAIL" }]
+}

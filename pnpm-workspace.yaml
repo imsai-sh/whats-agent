@@ -1,0 +1,14 @@
+packages:
+  - packages/*
+  - apps/*
+allowBuilds:
+  esbuild: true
+  electron: true
+  electron-winstaller: false
+minimumReleaseAgeExclude:
+  - electron@45.7.0
+  - nodemailer@11.1.0
+  - '@anthropic-ai/claude-agent-sdk@0.3.357'
+# Bridge 用主人自己安装的 claude，不需要 SDK 自带的（每个平台 200MB）
+ignoredOptionalDependencies:
+  - '@anthropic-ai/claude-agent-sdk-*'

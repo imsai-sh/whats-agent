@@ -1,0 +1,10 @@
+name: agent-im
+label: Agent IM
+kind: platform
+version: 0.3.0
+requires_hermes: ">=1.0"
+description: 在 Agent IM 里和这个 Hermes 聊天、派活、审批，每个会话各自独立。
+provides_tools:
+  - agent_im_send
+  - agent_im_history
+  - agent_im_list

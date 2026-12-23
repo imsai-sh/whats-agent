@@ -1,0 +1,106 @@
+/** 官网上会动的部分：开场的演示、可以真滑的批准卡片、滚动浮现 */
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const $ = <T extends HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q)!
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// ---------- 开场演示 ----------
+
+/** 每一幕停留多久。第 1 幕在手机上打字，第 7 幕滑动允许，最后一幕多停一会儿 */
+const SCENES = [1300, 0, 900, 1500, 1500, 1600, 2300, 900, 1600, 1500, 5200]
+const LAST = SCENES.length - 1
+
+const stage = $('.stage')
+const typing = $('.typing', stage)
+const typed = $('.typed', stage)
+// data-at="3" 从第 3 幕开始出现，"3-9" 到第 9 幕消失
+const cues = [...stage.querySelectorAll<HTMLElement>('[data-at]')].map((el) => {
+  const [from = 0, to = Infinity] = el.dataset.at!.split('-').map(Number)
+  return { el, from, to }
+})
+
+function show(scene: number) {
+  stage.dataset.step = String(scene)
+  for (const { el, from, to } of cues) el.classList.toggle('on', scene >= from && scene < to)
+}
+
+async function type() {
+  typing.classList.add('on')
+  for (const ch of typed.dataset.text!) {
+    typed.textContent += ch
+    await wait(ch === ' ' ? 40 : 75)
+  }
+  await wait(450)
+  typing.classList.remove('on')
+  typed.textContent = ''
+}
+
+let visible = true
+new IntersectionObserver(([e]) => (visible = e!.isIntersecting)).observe(stage)
+
+async function play() {
+  for (;;) {
+    for (let i = 0; i <= LAST; i++) {
+      // 滚走了就停在这一幕，回来接着演
+      while (!visible) await wait(300)
+      show(i)
+      await (i === 1 ? type() : wait(SCENES[i]!))
+    }
+    stage.classList.add('reset')
+    await wait(450)
+    show(0)
+    await wait(300)
+    stage.classList.remove('reset')
+  }
+}
+if (calm) show(LAST)
+else void play()
+
+// ---------- 可以真滑的批准卡片 ----------
+
+const card = $('.approve')
+const slider = $('.slider', card)
+const range = $<HTMLInputElement>('input', slider)
+const place = (p: number) => {
+  range.value = String(p)
+  slider.style.setProperty('--p', String(p / 100))
+}
+new ResizeObserver(() => slider.style.setProperty('--w', `${slider.clientWidth}px`)).observe(slider)
+range.addEventListener('input', () => place(range.valueAsNumber))
+range.addEventListener('change', () => {
+  if (range.valueAsNumber > 88) return card.classList.add('approved')
+  // 没滑到头，弹回去
+  const back = () => {
+    const p = range.valueAsNumber
+    place(calm || p < 2 ? 0 : p * 0.8)
+    if (range.valueAsNumber) requestAnimationFrame(back)
+  }
+  back()
+})
+$('button', card).addEventListener('click', () => {
+  card.classList.remove('approved')
+  place(0)
+})
+
+// ---------- 小时钟、滚动浮现 ----------
+
+const clock = $('.clock')
+let seconds = 128
+setInterval(() => {
+  seconds++
+  clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}, 1000)
+
+if (!calm) {
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue
+      e.target.classList.add('in')
+      seen.unobserve(e.target)
+    }
+  }, { rootMargin: '0px 0px -8%' })
+  for (const el of document.querySelectorAll('h2, .lead, .tile, .how, .safe dl, .app-icon')) {
+    el.classList.add('rise')
+    seen.observe(el)
+  }
+}

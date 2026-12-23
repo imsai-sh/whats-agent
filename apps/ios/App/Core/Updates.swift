@@ -1,0 +1,52 @@
+import Foundation
+import Observation
+
+/// 现在能装到的版本，由服务器公布（deploy/aliyun.mjs ios）
+nonisolated struct Release: Decodable, Equatable, Sendable {
+    var version: String
+    /// 构建号每次发布都递增，新旧只看它
+    var build: Int
+    /// 比这还旧的已经用不了，必须更新
+    var minBuild: Int?
+    /// TestFlight 或 App Store 的链接
+    var url: URL
+}
+
+/// 新版本检测：启动和回到前台时看一眼，最多每小时一次
+@Observable
+final class Updates {
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    static let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+
+    let build: Int
+    private(set) var release: Release?
+    /// 点过「以后再说」的构建号，同一版不再提示
+    private var skipped = UserDefaults.standard.integer(forKey: "skippedBuild")
+    @ObservationIgnored private var checked: (server: URL, at: Date)?
+
+    init(build: Int = Updates.build) { self.build = build }
+
+    /// 有新版本
+    var available: Release? { release.flatMap { $0.build > build ? $0 : nil } }
+    /// 要在消息页提示的新版本
+    var notice: Release? { available.flatMap { $0.build > skipped ? $0 : nil } }
+    /// 太旧了，必须更新。最低构建号比新版还大是填错了，不能把人锁在外面
+    var required: Release? { available.flatMap { ($0.minBuild ?? 0) > build && $0.minBuild! <= $0.build ? $0 : nil } }
+
+    func check(_ api: API?, now: Date = .now) async {
+        guard let api else { return }
+        if let checked, checked.server == api.base, now.timeIntervalSince(checked.at) < 3600 { return }
+        // 连不上就算了，下次回到前台再看
+        guard let found = try? await api.release() else { return }
+        checked = (api.base, now)
+        set(found)
+    }
+
+    func set(_ release: Release?) { self.release = release }
+
+    func skip() {
+        guard let release else { return }
+        skipped = release.build
+        UserDefaults.standard.set(skipped, forKey: "skippedBuild")
+    }
+}

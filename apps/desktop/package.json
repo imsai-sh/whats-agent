@@ -1,0 +1,29 @@
+{
+  "name": "@agent-im/desktop",
+  "productName": "WhatsAgent",
+  "version": "0.12.0",
+  "private": true,
+  "description": "WhatsAgent：Agent IM 桌面端：显示网页，并在本机运行 Bridge",
+  "author": "Agent IM",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "icon": "'/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool' ../../assets/AppIcon.icon --export-image --output-file build/icon.png --platform macOS --rendition Dark --width 512 --height 512 --scale 1",
+    "dist": "electron-vite build && electron-builder --mac --win --linux",
+    "dist:mac": "electron-vite build && electron-builder --mac",
+    "local": "electron-vite build && electron-builder --mac dir --arm64 -c.mac.identity=null -c.mac.hardenedRuntime=false && node scripts/install-local.mjs",
+    "release": "node scripts/release.mjs"
+  },
+  "devDependencies": {
+    "@agent-im/bridge": "workspace:*",
+    "@agent-im/protocol": "workspace:*",
+    "@types/node": "^22.20.7",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.2"
+  },
+  "type": "module"
+}

@@ -1,0 +1,5 @@
+这个文件夹里的 ipc.ts 和 channel.ts 改写自 Agents Anywhere（https://github.com/anywhere-labs/Agents-Anywhere）
+的 connector-v3/src/runtime/agents/workbuddy，做了精简和改动，按 Apache License 2.0 使用，许可全文见 LICENSE。
+
+Agents Anywhere
+Copyright 2026 Agents Anywhere Contributors

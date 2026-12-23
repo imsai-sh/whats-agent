@@ -1,0 +1,39 @@
+# 单机部署：Agent IM + PostgreSQL + 自动申请证书的 Caddy
+#   SITE=chat.example.com POSTGRES_PASSWORD=… docker compose up -d --build
+# 这些变量也可以写进同目录的 .env（已被 Git 忽略）
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://agentim:${POSTGRES_PASSWORD:?}@db/agentim
+      PUBLIC_URL: https://${SITE:?}
+      TRUST_PROXY: 'true'
+      MAIL_URL: ${MAIL_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    volumes:
+      - ./apps/server/downloads:/app/downloads:ro
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentim
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U agentim
+      interval: 2s
+      retries: 30
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE:?} --to app:8787
+    ports: ['80:80', '443:443']
+    volumes:
+      - caddy:/data
+volumes:
+  pg:
+  caddy:

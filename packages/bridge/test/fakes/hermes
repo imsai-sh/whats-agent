@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "$(basename "$0") $*" >> "$FAKE_LOG"
+[ "$FAKE_BUSY" ] && [ "$1 $2" = "gateway restart" ] && { echo '✗ Refusing to restart the gateway: 1 live session(s) would be interrupted.' >&2; exit 1; }
+exit 0

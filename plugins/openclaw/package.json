@@ -1,0 +1,23 @@
+{
+  "name": "@agent-im/openclaw",
+  "version": "0.3.0",
+  "type": "module",
+  "peerDependencies": {
+    "openclaw": ">=2026.12.10"
+  },
+  "peerDependenciesMeta": {
+    "openclaw": { "optional": true }
+  },
+  "openclaw": {
+    "extensions": ["./index.js"],
+    "compat": { "pluginApi": ">=2026.12.10" },
+    "channel": {
+      "id": "agent-im",
+      "label": "Agent IM",
+      "selectionLabel": "Agent IM",
+      "docsPath": "/channels/agent-im",
+      "blurb": "Personal Agent IM",
+      "markdownCapable": true
+    }
+  }
+}

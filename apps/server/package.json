@@ -1,0 +1,30 @@
+{
+  "name": "@agent-im/server",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/with-postgres.mjs node --watch-path=src src/main.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --minify-whitespace --external:pg-native --outfile=dist/server.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" && node -e \"fs.rmSync('dist/plugins',{recursive:true,force:true});fs.cpSync('../../plugins','dist/plugins',{recursive:true})\"",
+    "test": "node scripts/with-postgres.mjs --temp vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@agent-im/protocol": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.5",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@agent-im/bridge": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "vitest": "^4.1.12"
+  }
+}

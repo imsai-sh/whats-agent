@@ -1,0 +1,99 @@
+# 用 `xcodegen` 生成 AgentIM.xcodeproj（不进 Git）
+name: AgentIM
+options:
+  bundleIdPrefix: com.agentim
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SUPPORTS_MACCATALYST: NO
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "4"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+targets:
+  AgentIM:
+    type: application
+    platform: iOS
+    sources: [App, Shared, ../../assets/AppIcon.icon]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        # 只做 iPhone，iPad 会以兼容模式直接运行 iPhone 界面。要写在每个 target 上，写在全局会被 XcodeGen 的默认值盖掉
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Debug: {APS_ENVIRONMENT: development}
+        Release: {APS_ENVIRONMENT: production}
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: WhatsAgent
+        # 系统弹窗里用的名字，如「“WhatsAgent”想要使用…登录」
+        CFBundleName: WhatsAgent
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleLocalizations: [zh-Hans]
+        ServerURL: $(SERVER_URL)
+        UILaunchScreen: {UIColorName: LaunchBackground}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSSupportsLiveActivities: true
+        NSAppTransportSecurity: {NSAllowsLocalNetworking: true}
+        NSLocalNetworkUsageDescription: 用来连接你在局域网里部署的 Agent IM 服务
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: $(APP_BUNDLE_ID)
+            CFBundleURLSchemes: [agentim]
+    entitlements:
+      path: App/AgentIM.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+        aps-environment: $(APS_ENVIRONMENT)
+    dependencies:
+      - target: AgentIMWidgets
+  AgentIMWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+      - path: App/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: WhatsAgent
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
+  AgentIMTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests
+    dependencies:
+      - target: AgentIM
+schemes:
+  AgentIM:
+    build:
+      targets: {AgentIM: all}
+    run: {config: Debug}
+    test:
+      targets: [AgentIMTests]

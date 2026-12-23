@@ -1,0 +1,19 @@
+{
+  "name": "agent-im",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev:server": "pnpm --filter @agent-im/server dev",
+    "dev:web": "pnpm --filter @agent-im/web dev",
+    "dev:desktop": "pnpm --filter @agent-im/desktop dev",
+    "build": "pnpm build:web && pnpm --filter @agent-im/server build",
+    "build:web": "pnpm --filter @agent-im/web build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "packageManager": "pnpm@11.22.0"
+}
