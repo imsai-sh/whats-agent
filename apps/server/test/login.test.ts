@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createServer } from 'node:http'
-import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomId, type LoginChallenge } from '@agent-im/protocol'
@@ -285,6 +285,26 @@ describe('网页会话', () => {
     const ios = { version: '0.2.0', build: 7, minBuild: 5, url: 'https://example.com/app' }
     writeFileSync(join(dir, 'ios.json'), JSON.stringify(ios))
     expect(await (await t.call('/download/ios.json')).json()).toEqual(ios)
+  })
+
+  it('公布了 iPhone 版，官网才推荐安装', async () => {
+    const url = 'https://testflight.apple.com/join/abc'
+    const see = async (path: string, device: string) => (await t.call(path, { headers: { 'User-Agent': device } })).text()
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+    rmSync(join(dir, 'ios.json'), { force: true })
+    for (const path of ['/', '/download']) expect(await see(path, iphone)).not.toMatch(/iPhone 公测版|iPhone 上怎么装/)
+
+    writeFileSync(join(dir, 'ios.json'), JSON.stringify({ version: '1.0.1', build: 8, url }))
+    for (const path of ['/', '/download']) for (const device of [iphone, mac]) expect(await see(path, device)).toContain(`href="${url}"`)
+    // iPhone 装不了桌面版，不推荐
+    expect(await see('/', iphone)).not.toContain('下载桌面版')
+    expect(await see('/', mac)).toContain('下载桌面版')
+    expect(await see('/download', iphone)).toContain('WhatsAgent iPhone 版')
+    expect(await see('/download', mac)).toContain('iPhone（TestFlight 公测版）')
+
+    writeFileSync(join(dir, 'ios.json'), JSON.stringify({ version: '1.0.1', build: 8, url: 'https://apps.apple.com/app/id1' }))
+    expect(await see('/download', iphone)).not.toContain('TestFlight')
   })
 })
 
