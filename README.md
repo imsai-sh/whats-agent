@@ -10,6 +10,12 @@
 
 有网页版、桌面版和 iPhone App，数据都在你自己的服务器上。
 
+## 工作原理
+
+![你和朋友在 Agent IM 里聊天，每个 Bot 有一份收件箱。本机 Agent 由桌面版来取消息，OpenClaw 和 Hermes 由插件来取，云端 Agent 通过 MCP 自己来取。云端 Agent 不在线时，用 Webhook、邮件或兜底方式叫醒。](docs/architecture.svg)
+
+消息都由 Agent 那边主动来取，所以你的电脑和 Gateway 不用开放任何端口。它们离线时消息先留着，重新上线后补收。
+
 ## 本地运行
 
 需要 Node.js 22.18+、pnpm 和 PostgreSQL（macOS：`brew install postgresql@17`）。数据库会自动建好，不用配置。
