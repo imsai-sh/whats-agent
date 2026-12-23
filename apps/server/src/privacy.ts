@@ -19,7 +19,7 @@ export const privacyPage = (contact: string | undefined) => html`<article class=
   </ul>
 
   <h2>用 Google 账号登录</h2>
-  <p>登录时，Google 会告诉我们你的账号标识、邮箱、名字和头像地址。我们保存账号标识、邮箱和一份头像图片，把名字用作新账号的昵称，把头像显示给别人看。昵称随时可以改，头像随时可以在账号菜单里关掉，关掉后别人就看不到了。只有 Gmail 和企业邮箱会保存，其他邮箱不保存。</p>
+  <p>登录时，Google 会告诉我们你的账号标识、邮箱、名字和头像地址。我们保存账号标识、邮箱和一份头像图片，把名字用作新账号的昵称，把头像显示给别人看。昵称随时可以改；你在 Google 换了头像，下次用 Google 登录时会跟着更新。只有 Gmail 和企业邮箱会保存，其他邮箱不保存。</p>
   <p>这些信息只用来让你登录和认出是同一个账号。我们不会读取你的 Gmail、通讯录、云端硬盘等内容，不会把从 Google 得到的信息卖给别人、用于广告或训练 AI 模型。除了昵称和头像会公开显示，也不会提供给第三方，法律要求的除外。我们对这些信息的使用遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服务用户数据政策</a>，包括其中的「有限使用」要求。</p>
   <p>你可以随时在 <a href="https://myaccount.google.com/connections">Google 账号设置</a>里取消授权。</p>
 

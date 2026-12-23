@@ -42,8 +42,6 @@ final class Store {
     private(set) var me: User
     /// 能用来登录网页和电脑版的邮箱。用苹果账号登录又隐藏了邮箱的人没有，要绑一个
     private(set) var email: String?
-    /// 存有 Google 头像，可以选择用不用
-    private(set) var googleAvatar: Bool
     /// 没有邮箱的人用什么账号登录
     let account: String?
     /// 只能在 iPhone 上登录：没有邮箱，站点的网页又不支持他用的账号
@@ -88,11 +86,10 @@ final class Store {
 
     private static let page = 50
 
-    init(api: API, me: User, email: String? = nil, googleAvatar: Bool = false, account: String? = nil, phoneOnly: Bool = false, appleRevoke: Bool = false) {
+    init(api: API, me: User, email: String? = nil, account: String? = nil, phoneOnly: Bool = false, appleRevoke: Bool = false) {
         self.api = api
         self.me = me
         self.email = email
-        self.googleAvatar = googleAvatar
         self.account = account
         self.phoneOnly = phoneOnly
         self.appleRevoke = appleRevoke
@@ -669,14 +666,6 @@ final class Store {
         nonisolated struct R: Decodable { var user: User }
         let r: R = try await api.send("PATCH", "/me", ["displayName": .string(name)])
         me = r.user
-    }
-
-    func useGoogleAvatar(_ on: Bool) async throws {
-        nonisolated struct R: Decodable { var user: User }
-        let r: R = try await api.send("PATCH", "/me", ["googleAvatar": .bool(on)])
-        me = r.user
-        // 群聊头像里也有我
-        try await refresh()
     }
 
     /// 同一张头像会同时出现在很多地方，只取一次

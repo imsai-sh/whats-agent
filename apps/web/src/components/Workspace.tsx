@@ -575,19 +575,6 @@ function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFal
       {client.login.google && (
         <div className="card-line"><span>Google 账号</span><span className="my-handle">{client.login.email ? '已关联' : '用它登录，没有绑定邮箱'}</span></div>
       )}
-      {client.login.googleAvatar && (
-        <div className="card-line">
-          <span>头像</span>
-          <div className="segmented" role="radiogroup" aria-label="头像">
-            {([[true, 'Google 头像'], [false, '名字首字']] as const).map(([on, label]) => (
-              <button key={label} role="radio" aria-checked={!!avatar === on} disabled={busy} onClick={() => void run(() => client.useGoogleAvatar(on))}>{label}</button>
-            ))}
-          </div>
-        </div>
-      )}
-      {client.login.google && !client.login.googleAvatar && (
-        <div className="card-line"><span>头像</span><span className="my-handle">重新登录 Google 后可用它的头像</span></div>
-      )}
       <div className="card-line">
         <span>外观</span>
         <div className="segmented" role="radiogroup" aria-label="外观">
