@@ -1,8 +1,10 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { DENIED, failure, firstLine, type Engine, type Host } from './engine.ts'
 import { isOwnCopy, isReadOnly } from './commands.ts'
 import { inside, shown } from './paths.ts'
-import { CLIENT, Rpc, RpcError, type Program } from './rpc.ts'
+import { CLIENT, Rpc, RpcError, type Peer, type Program } from './rpc.ts'
 
 /**
  * 说 ACP（Agent Client Protocol，https://agentclientprotocol.com）的 Agent 都走这里，
@@ -13,6 +15,8 @@ interface AcpAgent extends Program {
   login: string
   /** 只有它自己知道的注意事项，写进提示词 */
   tip?: string
+  /** 每次启动前现算的参数 */
+  extra?(): Promise<string[]>
   /** 它在自己的沙箱里跑命令，只有要出沙箱时才需要问主人 */
   sandboxed?(input: Input): boolean
 }
@@ -36,7 +40,37 @@ export const dsh = acp({
   // 它只在要出沙箱时来问。这里写死，不受主人平时更宽松的设置影响
   env: { DSH_PERMISSION_MODE: 'workspace-write' },
   login: '在终端里运行 dsh web，配好模型账号',
+  extra: dshModels,
 })
+
+/**
+ * DSH 的每种界面各有一份配置，主人在网页版里加的模型线路、选的默认模型，ACP 看不到。
+ * 把这两类抄成一份补丁带上，其他的不带，也不改主人的配置。密钥不在里面，它自己另外存着。
+ */
+async function dshModels(): Promise<string[]> {
+  const web = await readFile(join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'profiles/web/cordis.patch.yml'), 'utf8').catch(() => '')
+  const patch = dshModelPatch(web)
+  if (!patch) return []
+  const file = join(homedir(), '.agent-im', 'dsh-models.yml')
+  await mkdir(dirname(file), { recursive: true })
+  // 有人会把密钥直接写进配置，所以只给自己看。先写好再换上去，同时启动的另一个不会读到一半
+  await writeFile(`${file}.${process.pid}`, patch, { mode: 0o600 })
+  await rename(`${file}.${process.pid}`, file)
+  return ['--patch', file]
+}
+
+/** 配置是一个 YAML 列表，每项从行首的「- 」开始。只认官方插件：主人另装的 ACP 里没有，带上会启动不了 */
+export function dshModelPatch(web: string): string {
+  // 顶层的字段缩进两格，紧跟「- 」的那个除外
+  const field = (entry: string, key: string) => entry.match(new RegExp(`^(?:- |  )${key}:\\s*["']?([^"'\\s]+)`, 'm'))?.[1]
+  const entries = web
+    .split(/^(?=- )/m)
+    .filter((entry) => /^(llm-.+|agent-default-model)$/.test(field(entry, 'id') ?? '') && (field(entry, 'name') ?? '@deepseek-ai/').startsWith('@deepseek-ai/'))
+  // ACP 不看默认模型，用的是它自己配置里写死的那个，所以再填给它
+  const [provider, model] = ['provider', 'model'].map((key) => entries.find((e) => field(e, 'id') === 'agent-default-model')?.match(new RegExp(`^    ${key}: *\\S.*$`, 'm'))?.[0])
+  if (provider && model) entries.push(`- id: acp\n  config:\n${provider}\n${model}\n`)
+  return entries.map((e) => e.replace(/\n*$/, '\n')).join('')
+}
 
 export interface Call {
   toolCallId: string
@@ -50,6 +84,7 @@ export interface Call {
 }
 
 function acp(agent: AcpAgent): Engine {
+  const start = async (cwd: string, peer?: Peer) => Rpc.open({ ...agent, args: [...agent.args, ...((await agent.extra?.()) ?? [])] }, cwd, peer)
   const open = async (rpc: Rpc) => {
     await rpc.request('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: CLIENT })
   }
@@ -68,11 +103,17 @@ function acp(agent: AcpAgent): Engine {
       let answer = ''
       let speaking: string | undefined
       let sessionId = ''
+      let kept = false
 
-      const rpc = await Rpc.open(agent, turn.cwd, {
+      const rpc = await start(turn.cwd, {
         notify(method, params) {
           if (method !== 'session/update') return
           const { update } = params
+          // 模型有了回应才记住这个会话。会话会一直用开始时的模型：没配好就失败的留着，主人配好以后还是用不了
+          if (!kept && sessionId && /^(agent_|tool_call)/.test(update.sessionUpdate)) {
+            kept = true
+            host.session(sessionId)
+          }
           if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
             const id = update.messageId ?? ''
             if (speaking !== id) answer = ''
@@ -104,7 +145,6 @@ function acp(agent: AcpAgent): Engine {
             const resumed = turn.sessionId ? await rpc.request('session/resume', { ...where, sessionId: turn.sessionId }).then((s) => ({ ...s, sessionId: turn.sessionId }), () => undefined) : undefined
             const session = resumed ?? (await rpc.request('session/new', where))
             sessionId = session.sessionId
-            host.session(sessionId)
             // 每一步都先来问我们，由上面的规则决定要不要打扰主人
             const { currentModeId, availableModes = [] } = session.modes ?? {}
             if (currentModeId !== 'default' && availableModes.some((m: { id: string }) => m.id === 'default')) await rpc.request('session/set_mode', { sessionId, modeId: 'default' })
@@ -121,7 +161,7 @@ function acp(agent: AcpAgent): Engine {
     },
 
     async folders() {
-      const rpc = await Rpc.open(agent, homedir())
+      const rpc = await start(homedir())
       return rpc.run(AbortSignal.timeout(15_000), async () => {
         await open(rpc)
         const { sessions } = await rpc.request('session/list', {})

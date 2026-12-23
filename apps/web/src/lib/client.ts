@@ -9,6 +9,8 @@ import {
   type Delivery,
   type Invite,
   type JoinRequest,
+  type MachineInfo,
+  type MachineResult,
   type NotifyMode,
   type StoredMessage,
   type DesktopChannel,
@@ -50,6 +52,8 @@ export interface State {
   outgoing: Record<string, Outgoing[]>
   requests: JoinRequest[]
   agents: AgentInfo[]
+  /** 我的服务器 */
+  machines: MachineInfo[]
   /** 兜底唤醒通道。没设就没有 */
   desktopWake?: DesktopChannel
   connected: boolean
@@ -77,7 +81,7 @@ export class ChatClient {
   constructor({ user, ...login }: Session) {
     this.login = login
     this.api = new Api(user.id)
-    this.state = { me: user, conversations: [], messages: {}, open: {}, outgoing: {}, requests: [], agents: [], connected: false }
+    this.state = { me: user, conversations: [], messages: {}, open: {}, outgoing: {}, requests: [], agents: [], machines: [], connected: false }
   }
 
   // ---------- 订阅 ----------
@@ -222,12 +226,12 @@ export class ChatClient {
     while (this.stale) {
       const reload = this.reload
       this.stale = this.reload = false
-      const [{ conversations }, { requests }, { agents, desktopWake }] = await Promise.all([
+      const [{ conversations }, { requests }, { agents, machines, desktopWake }] = await Promise.all([
         this.api.get<{ conversations: ConversationSummary[] }>('/conversations'),
         this.api.get<{ requests: JoinRequest[] }>('/join-requests'),
-        this.api.get<{ agents: AgentInfo[]; desktopWake?: DesktopChannel }>('/agents'),
+        this.api.get<{ agents: AgentInfo[]; machines: MachineInfo[]; desktopWake?: DesktopChannel }>('/agents'),
       ])
-      this.set({ conversations: sorted(conversations), requests, agents, desktopWake })
+      this.set({ conversations: sorted(conversations), requests, agents, machines, desktopWake })
       const behind = conversations.filter((c) => reload || (this.state.messages[c.id]?.at(-1)?.seq ?? 0) < c.lastSeq)
       for (const c of behind) void this.load(c.id).catch(() => {})
     }
@@ -423,6 +427,29 @@ export class ChatClient {
     const r = await this.api.post<{ token?: string }>('/desktop-wake', input ?? { clear: true })
     await this.refresh()
     return r.token
+  }
+
+  // ---------- 我的服务器 ----------
+
+  /** 在服务器上运行的安装命令，只能用一次 */
+  machineCommand = () => this.api.post<{ command: string; expiresAt: number }>('/machines')
+
+  /** 开关服务器上的一个 Agent，那边做完才返回 */
+  async operateMachine(id: string, input: { vendor: string; agent: string } | { agentId: string; enabled: boolean }) {
+    const { error, ...result } = await this.api.post<MachineResult>(`/machines/${id}/agents`, input)
+    await this.refresh()
+    if (error) throw new Error(error)
+    return result
+  }
+
+  async renameMachine(id: string, name: string) {
+    await this.api.patch(`/machines/${id}`, { name })
+    await this.refresh()
+  }
+
+  async removeMachine(id: string) {
+    await this.api.del(`/machines/${id}`)
+    await this.refresh()
   }
 
   /** 兜底唤醒管不管这个 Bot */

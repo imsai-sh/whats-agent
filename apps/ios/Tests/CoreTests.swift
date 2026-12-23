@@ -333,3 +333,16 @@ struct SafetyTests {
         #expect(!s.hides(message(9, from: "x"), in: c))
     }
 }
+
+struct MachineTests {
+    @Test func 服务器上的Agent和接进来的Bot对得上() throws {
+        // 开关要等很久，服务端边等边写空行
+        let json = "\n\n" + #"{"id":"mc_1","name":"web-01","online":true,"found":[{"vendor":"claude","id":"","name":"Claude Code"},{"vendor":"codex","id":"","name":"Codex"},{"vendor":"openclaw","id":"main","name":"小虾","agentId":"a3"}],"bots":[{"agentId":"a1","name":"旧名","vendor":"claude","enabled":true,"online":true,"working":0},{"agentId":"gone","name":"移除了","vendor":"codex","enabled":true,"online":false,"working":0}]}"#
+        let machine = try JSONDecoder().decode(Machine.self, from: Data(json.utf8))
+        let mine = [Agent(id: "a1", name: "新名", vendor: "claude", ownerId: "me", createdAt: 0), Agent(id: "a3", name: "小虾", vendor: "openclaw", ownerId: "me", createdAt: 0)]
+        let rows = machine.rows(mine)
+        #expect(rows.map(\.name) == ["新名", "Codex", "小虾"])
+        #expect(rows.map(\.connected) == [true, false, true])
+        #expect(rows.map { $0.bot?.enabled } == [true, nil, nil])
+    }
+}

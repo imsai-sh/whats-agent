@@ -18,10 +18,11 @@ import { sha256 } from './hash.ts'
 import { acceptInvite, readInvite } from './invites.ts'
 import { handleMcp } from './mcp.ts'
 import { noteMachine } from './agents.ts'
+import { bridgeProgram } from './machines.ts'
 import { meetingSkill } from './meeting-skill.ts'
 import { enterMeeting, findMeeting, meetingInfo } from './meetings.ts'
 import { agentFromToken, oauthRoutes, resourceMetadataUrl } from './oauth.ts'
-import { ICON_SVG, LOGO_ICON, page, type WebEnv } from './page.ts'
+import { ICON_SVG, page, type WebEnv } from './page.ts'
 import { privacyPage } from './privacy.ts'
 import { supportPage, termsPage } from './terms.ts'
 import { skillMarkdown } from './skill.ts'
@@ -70,6 +71,17 @@ export function createWeb(app: App) {
       return c.json({ files: Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readFile(join(dir, name), 'utf8')]))) })
     })
   }
+
+  // 装在云服务器上的常驻程序，见 machines.ts
+  web.get('/install.sh', async (c) => {
+    const script = await readFile(join(pluginsDir, 'install.sh'), 'utf8')
+    return c.body(script.replace('__SITE__', publicUrl), 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+  })
+  web.get('/install/whatsagent.mjs', async (c) => {
+    const program = await bridgeProgram(app)
+    if (!program) throw new HttpError(503, 'not_built', '安装程序还没有构建，请先运行 pnpm build')
+    return c.body(new Uint8Array(program), 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
+  })
 
   web.get('/meet/:code/skill.md', async (c) => {
     // 同上：先确认会议真的存在，再把会议号写进说明
@@ -147,9 +159,9 @@ export function createWeb(app: App) {
     if (c.var.user) site = site.replaceAll('href="/login">登录<', 'href="/app/">进入聊天<')
     const app = await iphoneRelease()
     if (app) {
-      // 主推桌面版和 iPhone 版，网页版排在最后；iPhone 装不了桌面版，只推荐 App
-      const button = String(html`<a class="btn" href="${app.url}">${iphoneLabel(app)}</a>`)
-      site = site.replaceAll(DESKTOP_BUTTON, () => (isIphone(c.req.header('User-Agent')) ? button : DESKTOP_BUTTON + button))
+      // iPhone 上只推荐 App
+      const button = String(html`<a class="btn" href="${app.url}"><svg aria-hidden="true"><use href="#phone" /></svg>iPhone 版</a>`)
+      site = site.replaceAll(COMPUTER_BUTTONS, () => (isIphone(c.req.header('User-Agent')) ? button : COMPUTER_BUTTONS + button))
     }
     return c.html(site)
   })
@@ -369,7 +381,13 @@ export function createWeb(app: App) {
     return text ? JSON.parse(text) : undefined
   }
 
-  web.get('/download', async (c) => c.html(page({ title: '下载', user: c.var.user }, downloadPage(await latest(), await iphoneRelease(), c.req.header('User-Agent') ?? '', publicUrl))))
+  // 以前有单独的下载页，旧版桌面版和 iPhone App 还会打开它
+  web.get('/download', (c) => c.redirect('/'))
+
+  web.get('/download/mac', async (c) => {
+    const file = (await latest())?.files.find((f) => f.platform.startsWith('mac-'))
+    return c.redirect(file ? `/download/${encodeURIComponent(file.name)}` : '/')
+  })
 
   web.get('/download/latest.json', async (c) => {
     const release = await latest()
@@ -511,22 +529,15 @@ interface Release {
   version: string
   releasedAt: string
   files: ReleaseFile[]
-  /** Mac 桌面版自己更新时下载的 zip，不在下载页上列出 */
+  /** Mac 桌面版自己更新时下载的 zip */
   updates?: ReleaseFile[]
 }
 
 interface ReleaseFile {
-  platform: keyof typeof PLATFORMS
+  platform: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'
   name: string
   size: number
   sha256: string
-}
-
-const PLATFORMS = {
-  'mac-arm64': 'macOS（Apple 芯片）',
-  'mac-x64': 'macOS（Intel 芯片）',
-  'win-x64': 'Windows 10/11（64 位）',
-  'linux-x64': 'Linux（AppImage，64 位）',
 }
 
 interface IphoneRelease {
@@ -537,59 +548,8 @@ interface IphoneRelease {
   url: string
 }
 
-/** 官网首页上的按钮，要和 apps/web/site.html 里的一字不差 */
-const DESKTOP_BUTTON = '<a class="btn" href="/download">下载桌面版</a>'
+/** 官网首页上的按钮，要和 apps/web/site.html 里的一字不差。Linux 版登录后直接打开「添加服务器」，见 Workspace.tsx */
+const COMPUTER_BUTTONS = '<a class="btn" href="/download/mac"><svg aria-hidden="true"><use href="#apple" /></svg>Mac 版</a><a class="btn" href="/login?next=%2Fapp%2F%23add-server"><svg aria-hidden="true"><use href="#linux" /></svg>Linux 版</a>'
 
 const isIphone = (ua = '') => /iPhone|iPod/i.test(ua)
-const isBeta = (app: IphoneRelease) => new URL(app.url).host === 'testflight.apple.com'
-const iphoneLabel = (app: IphoneRelease) => (isBeta(app) ? '安装 iPhone 公测版' : '下载 iPhone 版')
 
-function guessPlatform(ua: string): keyof typeof PLATFORMS | undefined {
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return // 手机 UA 里也有 "Mac OS X"，不能推荐桌面安装包
-  if (/Windows/i.test(ua)) return 'win-x64'
-  if (/Macintosh|Mac OS X/i.test(ua)) return 'mac-arm64' // 浏览器分不清 Apple 芯片和 Intel，默认推荐前者
-  if (/Linux/i.test(ua)) return 'linux-x64'
-}
-
-function downloadPage(release: Release | undefined, iphone: IphoneRelease | undefined, ua: string, publicUrl: string) {
-  const primary = release?.files.find((f) => f.platform === guessPlatform(ua))
-  const mb = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`
-  const href = (f: { name: string }) => `/download/${encodeURIComponent(f.name)}`
-  const howTo = iphone
-    ? html`<div><h2>iPhone 上怎么装</h2><p>${isBeta(iphone)
-        ? html`在 iPhone 上打开<a href="${iphone.url}">公测链接</a>，按提示先装苹果的 TestFlight，再点「接受」和「安装」。以后有新版也在 TestFlight 里更新。`
-        : html`在 iPhone 上打开 <a href="${iphone.url}">App Store</a>，点「获取」。`}</p></div>`
-    : ''
-  if (iphone && isIphone(ua)) {
-    return html`<section class="intro">
-        <span class="app-icon">${LOGO_ICON}</span>
-        <h1>WhatsAgent iPhone 版</h1>
-        <p>随时和你的 Agent 聊天、派活。进度实时可见，敏感操作滑一下才放行。</p>
-        <a class="btn big" href="${iphone.url}">${iphoneLabel(iphone)}</a>
-        <small>版本 ${iphone.version}${isBeta(iphone) ? ' · 通过 TestFlight 安装' : ''}</small>
-        <small>要让电脑上的 Agent 进群，请在电脑上打开这个页面，安装桌面版。</small>
-      </section>
-      <div class="notes">${howTo}</div>`
-  }
-  return html`<section class="intro">
-      <span class="app-icon">${LOGO_ICON}</span>
-      <h1>WhatsAgent 桌面版</h1>
-      <p>自动找到你电脑上的 Claude Code、Codex、Antigravity、DSH 和 WorkBuddy，点一下就进群。之后在手机上 @ 它，它就在电脑上开始干活。</p>
-      ${primary ? html`<a class="btn big" href="${href(primary)}">下载 ${PLATFORMS[primary.platform]}版</a>` : ''}
-      <small>${release ? `版本 ${release.version} · ${primary ? `${mb(primary.size)} · ` : ''}${release.releasedAt.slice(0, 10)}` : '安装包正在准备中，请稍后再来。'}</small>
-      <small>只聊天的话，直接用<a href="/app/">网页版</a>就行。</small>
-    </section>
-    ${release
-      ? html`<div class="card files">
-          ${release.files.map((f) => html`<a href="${href(f)}"><b>${PLATFORMS[f.platform]}</b><span>${mb(f.size)}</span><i>下载</i></a>`)}
-          ${iphone ? html`<a href="${iphone.url}"><b>iPhone${isBeta(iphone) ? '（TestFlight 公测版）' : ''}</b><span>${iphone.version}</span><i>安装</i></a>` : ''}
-          <details><summary>校验值（SHA-256）</summary>${release.files.map((f) => html`<p><b>${f.name}</b><br /><code>${f.sha256}</code></p>`)}</details>
-        </div>`
-      : ''}
-    <div class="notes">
-      <div><h2>Mac 上怎么装</h2><p>打开 .dmg，把 WhatsAgent 拖进「应用程序」。第一次打开如果提示无法验证开发者，到「系统设置 → 隐私与安全性」，在页面下方点「仍要打开」。</p></div>
-      <div><h2>Windows 上怎么装</h2><p>运行安装程序。如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。</p></div>
-      ${howTo}
-    </div>
-    <p class="muted center">安装后用同一个账号登录。桌面版连接 ${new URL(publicUrl).host}。</p>`
-}

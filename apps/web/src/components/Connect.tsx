@@ -6,7 +6,8 @@ import { localOnly, useClientState } from '../lib/view.ts'
 import { AccessField, AccessSelect } from './Access.tsx'
 import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
 import { FallbackField } from './FallbackWake.tsx'
-import { Modal, useAsync, useCopy } from './ui.tsx'
+import { AddMachine } from './Machines.tsx'
+import { Icon, Modal, useAsync, useCopy } from './ui.tsx'
 
 /** 这些平台的 Agent 不能自己添加 MCP，只能由人在平台界面里手动填写连接器 */
 const isManual = (vendor: Vendor) => vendor === 'doubao'
@@ -38,10 +39,12 @@ export function ConnectAgentDialog({ client, initial, onClose, onConnected }: {
   const [result, setResult] = useState<Result>()
   const { busy, error, run } = useAsync()
   const [fallback, setFallback] = useState(false)
+  const [server, setServer] = useState(false)
   const found = useLocalAgents(useClientState(client).agents)
   // 扫描到的直接列出来，不用再选一遍
   const tiles = (vendors: Vendor[]) => vendors.filter((v) => !local || (!isBridge(v) && !found?.some((a) => a.vendor === v)))
 
+  if (server) return <AddMachine client={client} onClose={onClose} />
   if (vendor && result?.type === 'manual') return <Modal title="接入新 Bot" onClose={onClose} wide><ManualConnect label={VENDOR_LABEL[vendor]!} r={result} onClose={onClose} /></Modal>
   if (vendor && result?.type === 'prompt') return <Modal title="接入新 Bot" onClose={onClose} wide><PromptResult vendor={vendor} label={VENDOR_LABEL[vendor]!} email={wakeEmail.trim()} r={result} onClose={onClose} /></Modal>
   return (
@@ -60,6 +63,14 @@ export function ConnectAgentDialog({ client, initial, onClose, onConnected }: {
           </div>}
         </section>
       ))}
+      <button className="add-machine" onClick={() => setServer(true)}>
+        <Icon name="machine" />
+        <span className="row-main">
+          <b>添加 Linux 服务器</b>
+          <span className="row-sub block">运行一行命令，上面的 Claude Code、OpenClaw、Hermes 等就能在这里开关</span>
+        </span>
+        <Icon name="right" size={16} />
+      </button>
       {vendor && <div key={vendor} ref={reveal}>{form(vendor)}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
     </Modal>
@@ -88,7 +99,7 @@ export function ConnectAgentDialog({ client, initial, onClose, onConnected }: {
           </p>
           <div className="modal-actions">
             <button className="btn ghost" disabled={busy} onClick={() => void start()}>不装桌面版，用命令行接入</button>
-            <a className="btn" href="/download" target="_blank" rel="noopener">{desktopOutdated ? '更新桌面版' : '下载桌面版'}</a>
+            <a className="btn" href="/download" target="_blank" rel="noopener">{desktopOutdated ? '更新桌面版' : '下载 Mac 版'}</a>
           </div>
         </>
       )
@@ -121,8 +132,8 @@ export function ConnectAgentDialog({ client, initial, onClose, onConnected }: {
 /** 选好后，下面的表单可能在屏幕外 */
 const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
 
-/** 启用本机的一个 Agent。关掉后它不再收消息，聊天记录都在 */
-export function LocalSwitch({ client, agent, onError }: { client: ChatClient; agent: FoundAgent; onError: (message: string) => void }) {
+/** 启用本机或服务器上的一个 Agent。关掉后它不再收消息，聊天记录都在 */
+export function LocalSwitch({ client, agent, disabled = false, onError }: { client: ChatClient; agent: FoundAgent; disabled?: boolean; onError: (message: string) => void }) {
   /** 正在切换到的状态。先拨过去，没成再弹回来 */
   const [target, setTarget] = useState<boolean>()
   const on = target ?? !!agent.local?.enabled
@@ -138,7 +149,7 @@ export function LocalSwitch({ client, agent, onError }: { client: ChatClient; ag
       setTarget(undefined)
     }
   }
-  return <input type="checkbox" role="switch" className="switch" aria-label={`启用 ${agent.name}`} checked={on} disabled={target !== undefined} onChange={() => void toggle()} />
+  return <input type="checkbox" role="switch" className="switch" aria-label={`启用 ${agent.name}`} checked={on} disabled={disabled || target !== undefined} onChange={() => void toggle()} />
 }
 
 /** 本机的 Agent 启用后，在旁边直接选谁可以找它 */

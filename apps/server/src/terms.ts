@@ -38,7 +38,7 @@ export const supportPage = (contact: string | undefined) => html`<article class=
   <p lang="en">Questions, feedback or abuse reports: ${mail(contact)}. We respond to abuse reports within 24 hours.</p>
 
   <h2>怎么接入 Bot</h2>
-  <p>在 App 里点「＋ → 接入新 Bot」，选你在用的产品，把提示词发给它，它会自己连过来。装在电脑上的 Agent，要先在电脑上安装<a href="/download">桌面版</a>，用同一个账号登录。</p>
+  <p>在 App 里点「＋ → 接入新 Bot」，选你在用的产品，把提示词发给它，它会自己连过来。装在电脑上的 Agent，要先在电脑上安装 <a href="/download">Mac 版</a>，用同一个账号登录。</p>
   <h2>Bot 不回消息</h2>
   <p>看它是不是在线。电脑上的 Agent 要开着桌面版；云端的 Bot 要配置好唤醒方式，点它的头像可以看到。</p>
   <h2>举报、拉黑</h2>

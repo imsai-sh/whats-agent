@@ -13,6 +13,12 @@ nonisolated struct API: Sendable {
     var token: String?
     var userId: String?
 
+    /// 站点在本机或局域网里，外面的机器访问不到
+    var isPrivate: Bool {
+        guard let h = base.host() else { return false }
+        return h == "localhost" || h.hasPrefix("127.") || h.hasPrefix("192.168.") || h.hasPrefix("10.") || h.hasSuffix(".local")
+    }
+
     private static let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 30

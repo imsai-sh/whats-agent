@@ -6,6 +6,7 @@ struct ConnectView: View {
     /// 从别处过来接：接好了回到那里，不去打招呼
     var onDone: (() -> Void)?
     @State private var path: [Vendor]
+    @State private var addingMachine = false
     @Namespace private var zoom
 
     /// initial：直接开始接这一家
@@ -22,10 +23,22 @@ struct ConnectView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         ForEach(Vendor.list("grok", "muse", "dots", "duet")) { v in tile(v) { BigTile(vendor: v) } }
                     }
-                    header("你电脑上的 Agent", "电脑装好桌面版后，在手机上指挥它干活").padding(.top, 14)
+                    header("你电脑上的 Agent", "Mac 上装好 WhatsAgent，在手机上指挥它干活").padding(.top, 14)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(Vendor.list("claude", "codex", "antigravity", "dsh", "workbuddy")) { v in tile(v) { WideTile(vendor: v) } }
                     }
+                    header("你服务器上的 Agent", "没有电脑也行，在服务器上运行一行命令").padding(.top, 14)
+                    Button { addingMachine = true } label: {
+                        HStack(spacing: 12) {
+                            MachineIcon(size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Linux 服务器").font(.headline)
+                                Text("Claude Code、Codex、DSH、OpenClaw 等").font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                        }.padding(12).card(22)
+                    }.buttonStyle(RowStyle())
                     header("更多", nil).padding(.top, 14)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
                         ForEach(Vendor.list("openclaw", "hermes", "orca", "doubao", "custom")) { v in tile(v) { SmallTile(vendor: v) } }
@@ -36,6 +49,7 @@ struct ConnectView: View {
             .background { Backdrop() }
             .navigationTitle("接入新 Bot").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
+            .navigationDestination(isPresented: $addingMachine) { AddMachineView(onDone: onDone) }
             .navigationDestination(for: Vendor.self) { v in ConnectFlow(vendor: v, onDone: onDone).navigationTransition(.zoom(sourceID: v.id, in: zoom)) }
         }
     }
@@ -122,10 +136,7 @@ private struct ConnectFlow: View {
     private var defaultName: String { vendor.isLocal ? vendor.label : "我的 \(vendor.id == "custom" ? "Agent" : vendor.label)" }
     private var botName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? defaultName : name.trimmingCharacters(in: .whitespaces) }
     /// 云端的 Agent 访问不到本机或局域网地址
-    private var unreachable: Bool {
-        guard ![.desktop, .gateway].contains(vendor.setup), let h = store.api.base.host() else { return false }
-        return h == "localhost" || h.hasPrefix("127.") || h.hasPrefix("192.168.") || h.hasPrefix("10.") || h.hasSuffix(".local")
-    }
+    private var unreachable: Bool { ![.desktop, .gateway].contains(vendor.setup) && store.api.isPrivate }
 
     var body: some View {
         ScrollView {
@@ -268,8 +279,8 @@ private struct ConnectFlow: View {
     }
 
     @ViewBuilder private var desktop: some View {
-        let url = store.api.base.absoluteString + "/download"
-        numbered(1, "电脑上安装 WhatsAgent 桌面版") {
+        let url = store.api.base.absoluteString
+        numbered(1, "在 Mac 上安装 WhatsAgent") {
             Text(url.replacing(/^https?:\/\//, with: "")).font(.system(.footnote, design: .monospaced)).foregroundStyle(vendor.color).lineLimit(1).truncationMode(.middle)
             HStack {
                 ShareLink(item: URL(string: url)!) { Label("发到电脑", systemImage: "square.and.arrow.up") }.buttonStyle(SolidStyle())
@@ -278,8 +289,11 @@ private struct ConnectFlow: View {
         }
         numbered(2, "用同一个账号登录") { note(myAccount) }
         numbered(3, "它会自动出现在消息列表里，点一下") { note("电脑上要先装好并登录\(vendor.inline)") }
+        if vendor.id != "workbuddy" {
+            NavigationLink("它在 Linux 服务器上") { AddMachineView(onDone: onDone) }.font(.subheadline.weight(.medium)).padding(.top, 4)
+        }
         if pairing == nil {
-            Button("不装桌面版，用命令行接") { runner.run { pairing = try await store.createPairing(vendor.id, name: botName) } }
+            Button("不装它，用命令行接") { runner.run { pairing = try await store.createPairing(vendor.id, name: botName) } }
                 .font(.subheadline).foregroundStyle(Theme.secondary).padding(.top, 4)
         }
         if let p = pairing, let skill = p.skillUrl {

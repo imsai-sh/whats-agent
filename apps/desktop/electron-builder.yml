@@ -31,8 +31,7 @@ mac:
       arch: [arm64]
   category: public.app-category.social-networking
   hardenedRuntime: true
-  # 用钥匙串里的 Developer ID 签名；暂不公证
-  notarize: false
+  # 用钥匙串里的 Developer ID 签名。给了公证凭据（见 docs/deploy.md）就顺便交给苹果公证，没给就跳过。凭据只放在自己电脑上，不写进来
   artifactName: WhatsAgent-${version}-mac-${arch}.${ext}
 dmg:
   title: WhatsAgent ${version}
