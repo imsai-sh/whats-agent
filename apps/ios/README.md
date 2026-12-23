@@ -42,7 +42,7 @@ Google、苹果账号和邮箱验证码三种，和网页、桌面版一样，�
 
 App 不开着也能收到新消息和等你决定的事。任务进度不推送；会议里只有点到你的名字才推送。第一次发消息时才会问要不要开通知。
 
-服务端要配好 `APNS_KEY`、`APNS_KEY_ID`、`APNS_TEAM_ID`（见根目录 README），Bundle ID 要在开发者后台打开 Push Notifications。没配的话，App 只会在切到后台后的几十秒里自己弹本地通知。从 Xcode 直接装的走苹果的测试环境，TestFlight 和 App Store 的走正式环境；建密钥时选了只用于其中一个环境的话，另一个环境收不到。
+服务端要配好 `APNS_KEY`、`APNS_KEY_ID`、`APNS_TEAM_ID`（见[部署文档](../../docs/deploy.md#配置)），Bundle ID 要在开发者后台打开 Push Notifications。没配的话，App 只会在切到后台后的几十秒里自己弹本地通知。从 Xcode 直接装的走苹果的测试环境，TestFlight 和 App Store 的走正式环境；建密钥时选了只用于其中一个环境的话，另一个环境收不到。
 
 不配密钥也能在模拟器上看效果，`conversation` 填会话 ID：
 

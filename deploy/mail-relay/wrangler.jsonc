@@ -1,4 +1,4 @@
-// 部署步骤见 README 的「发信」。域名和发件人在命令行里指定
+// 部署步骤见 docs/deploy.md 的「Cloudflare 中转」。域名和发件人在命令行里指定
 {
   "name": "agent-im-mail",
   "main": "worker.js",

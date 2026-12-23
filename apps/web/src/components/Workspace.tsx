@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { WAKERS, type DesktopChannel, type Member, type Theme, type Vendor } from '@agent-im/protocol'
+import { REPO, WAKERS, type DesktopChannel, type Member, type Theme, type Vendor } from '@agent-im/protocol'
 import { withOpenCards, type ChatClient, type State } from '../lib/client.ts'
 import { APP_NAME, connectLocal, desktop, desktopOutdated, useDesktopUpdate, useLocalAgents, type FoundAgent } from '../lib/desktop.ts'
 import { groupRows, listItems, type ListItem } from '../lib/conversationList.ts'
@@ -601,6 +601,7 @@ function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFal
         <span className="my-handle">{fallback ? `${WAKERS[fallback.via]}${fallback.online ? '' : ' · 电脑没开着'}` : '未设置'}</span>
         <Icon name="gear" size={15} />
       </button>
+      <a className="menu-item" href={REPO} target="_blank" rel="noopener"><Icon name="code" size={18} />GitHub 开源代码</a>
       {!desktop && <a className="menu-item" href="/"><Icon name="home" size={18} />返回首页</a>}
       <MenuItem icon="logout" danger onClick={onLogout}>退出登录</MenuItem>
     </Popover>
