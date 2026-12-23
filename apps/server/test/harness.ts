@@ -2,7 +2,9 @@ import { createServer } from 'node:http'
 import { afterAll, beforeAll, expect } from 'vitest'
 import { randomId, type ClientEvent, type ConversationSummary, type StoredMessage } from '@agent-im/protocol'
 import WebSocket from 'ws'
+import { createSession, createUser } from '../src/accounts.ts'
 import type { App } from '../src/app.ts'
+import { enabledProviders } from '../src/browser-login.ts'
 import { loadConfig, type Config } from '../src/config.ts'
 import { Db } from '../src/db.ts'
 import { start } from '../src/main.ts'
@@ -82,8 +84,12 @@ function client(t: { url: string; app: App; sent: Mail[]; hookUrl: string }) {
 
   const codeFor = (email: string) => t.sent.findLast((m) => m.to === email)!.text.match(/\d{6}/)![0]
 
-  async function human(name: string) {
-    const email = `${name.toLowerCase()}-${randomId('', 6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}@example.com`
+  async function human(name: string, email = `${name.toLowerCase()}-${randomId('', 6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}@example.com`) {
+    // 邮箱登录停用了：当作停用前就注册的
+    if (enabledProviders(t.app).length) {
+      const user = await t.app.db.tx((tx) => createUser(tx, name, { email }))
+      return new Human(await createSession(t.app.db, user.id), user.id, email)
+    }
     const { challenge } = await api('/auth/email/request', { method: 'POST', json: { email }, ip: `198.51.100.${++ips}` })
     const { token, user } = await api('/auth/email/verify', { method: 'POST', json: { email, challenge, code: codeFor(email), displayName: name } })
     return new Human(token, user.id, email)

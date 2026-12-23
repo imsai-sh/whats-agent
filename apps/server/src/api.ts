@@ -29,7 +29,7 @@ import {
 } from './conversations.ts'
 import { agentInfo, hasFallback, isOnline, type AgentRow, type UserRow } from './db.ts'
 import { verifyAppleLogin } from './apple-login.ts'
-import { finishBrowserLogin, PROVIDERS } from './browser-login.ts'
+import { enabledProviders, finishBrowserLogin, PROVIDERS } from './browser-login.ts'
 import { bindEmail, requestLoginCode, verifyEmailLogin } from './email-login.ts'
 import { confirmEmailVerification, setWakeEmail, setWebhookAuthorization } from './endpoint.ts'
 import { getFile, MAX_FILE, putFile } from './files.ts'
@@ -104,7 +104,14 @@ export function createApi(app: App) {
 
   // ---------- 登录 ----------
 
-  api.post('/auth/email/request', async (c) => c.json(await requestLoginCode(app, (await body(c)).email, clientIp(app, c))))
+  // iPhone App 登录前先问一下要不要显示邮箱登录
+  api.get('/auth/methods', (c) => c.json({ email: !enabledProviders(app).length }))
+
+  // 登录和绑定邮箱共用。带着登录状态来的是要绑定，见 /me/email
+  api.post('/auth/email/request', async (c) => {
+    const binding = !!(await userFromSession(app, sessionToken(app, c)))
+    return c.json(await requestLoginCode(app, (await body(c)).email, clientIp(app, c), binding))
+  })
 
   api.post('/auth/email/verify', async (c) => {
     const user = await verifyEmailLogin(app, (await body(c)) as EmailLogin)

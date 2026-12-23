@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { randomId, type EmailLogin, type LoginChallenge } from '@agent-im/protocol'
 import { HOUR, HttpError, MINUTE, now, type App } from './app.ts'
 import { createUser } from './accounts.ts'
+import { enabledProviders, PROVIDERS } from './browser-login.ts'
 import type { Tx, UserRow } from './db.ts'
 import { safeEqual, sha256 } from './hash.ts'
 
@@ -19,11 +20,21 @@ function normalizeEmail(input: unknown) {
   return email
 }
 
+/** 开启了 Google 或苹果登录的站点不用邮箱登录：邮箱随便就能注册，账号不可靠。只有应用商店审核用的演示账号例外 */
+function checkAllowed(app: App, email: string) {
+  const names = enabledProviders(app).map((id) => PROVIDERS[id].name)
+  if (names.length && email !== app.config.review?.email) {
+    throw new HttpError(403, 'email_login_closed', `邮箱验证码登录已停用，请通过 ${names.join(' 或 ')} 登录`)
+  }
+}
+
 // challenge 只交给申请验证码的客户端。只凭数据库里的两个哈希无法枚举六位数字。
 const codeHash = (challenge: string, code: string) => sha256(`login:${challenge}:${code}`)
 
-export async function requestLoginCode(app: App, input: unknown, ip: string): Promise<LoginChallenge> {
+/** binding：已经登录的人要绑定邮箱，不是登录 */
+export async function requestLoginCode(app: App, input: unknown, ip: string, binding = false): Promise<LoginChallenge> {
   const email = normalizeEmail(input)
+  if (!binding) checkAllowed(app, email)
   const emailHash = sha256(email)
   const challenge = randomId()
   const t = now()
@@ -102,10 +113,13 @@ export const bindEmail = (app: App, userId: string, input: EmailLogin) =>
     return user
   })
 
-export const verifyEmailLogin = (app: App, input: EmailLogin) =>
-  redeem(app, input, async (tx, email): Promise<UserRow> => {
+export async function verifyEmailLogin(app: App, input: EmailLogin): Promise<UserRow> {
+  // 绑定邮箱用的验证码不能拿来登录
+  checkAllowed(app, normalizeEmail(input?.email))
+  return redeem(app, input, async (tx, email): Promise<UserRow> => {
     await tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`email:${email}`])
     const existing = await tx.one<UserRow>('SELECT * FROM users WHERE email = $1', [email])
     if (existing) return existing
     return createUser(tx, input.displayName, { email })
   })
+}

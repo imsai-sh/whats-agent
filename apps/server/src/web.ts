@@ -11,7 +11,7 @@ import { createSession, deleteSession, userFromSession } from './accounts.ts'
 import { DAY, HttpError, type App } from './app.ts'
 import { findAvatar } from './avatars.ts'
 import { clientIp, createApi, isSameOrigin } from './api.ts'
-import { acceptBrowserLogin, findBrowserLogin, finishBrowserLogin, LOGIN_TTL, PROVIDERS, startBrowserLogin, type ProviderId } from './browser-login.ts'
+import { acceptBrowserLogin, enabledProviders, findBrowserLogin, finishBrowserLogin, LOGIN_TTL, PROVIDERS, startBrowserLogin, type ProviderId } from './browser-login.ts'
 import type { UserRow } from './db.ts'
 import { requestLoginCode, verifyEmailLogin } from './email-login.ts'
 import { sha256 } from './hash.ts'
@@ -172,7 +172,7 @@ export function createWeb(app: App) {
 
   // ---------- 登录 ----------
 
-  const showLogin = (form: LoginForm) => loginPage(form, app.mail.mode === 'send', (['google', 'apple'] as const).filter((id) => PROVIDERS[id].clientId(app)))
+  const showLogin = (form: LoginForm) => loginPage(form, app.mail.mode === 'send', enabledProviders(app))
 
   async function signIn(c: Context, userId: string) {
     const previous = getCookie(c, 'sid')
@@ -212,7 +212,7 @@ export function createWeb(app: App) {
 
   web.get('/login', (c) => {
     const next = safeNext(c.req.query('next'))
-    return c.var.user ? c.redirect(next) : c.html(showLogin({ next, byEmail: c.req.query('by') === 'email' }))
+    return c.var.user ? c.redirect(next) : c.html(showLogin({ next }))
   })
 
   web.post('/login/code', async (c) => {
@@ -434,8 +434,6 @@ interface LoginForm {
   email?: string
   challenge?: string | undefined
   error?: string
-  /** 点了用邮箱登录 */
-  byEmail?: boolean
 }
 
 const LOGOS = {
@@ -457,8 +455,8 @@ function browserPage(id: ProviderId, url: string, next: string) {
   )
 }
 
-/** 主推 Google 和苹果，邮箱收在下面一行里：邮箱可以随便注册，账号不如那两种可靠 */
-function loginPage({ next, email, challenge, error, byEmail }: LoginForm, canSend: boolean, providers: ProviderId[]) {
+/** 开启了 Google 或苹果登录就只显示它们，否则用邮箱登录，见 email-login.ts */
+function loginPage({ next, email, challenge, error }: LoginForm, canSend: boolean, providers: ProviderId[]) {
   const hidden = html`<input type="hidden" name="next" value="${next}" />`
   const alert = error ? html`<div class="err" role="alert">${error}</div>` : ''
   return page(
@@ -484,17 +482,16 @@ function loginPage({ next, email, challenge, error, byEmail }: LoginForm, canSen
             ${hidden}
             <input type="hidden" name="email" value="${email}" />
             <input type="hidden" name="challenge" value="${challenge}" />
-            <a href="${loginUrl(next)}&by=email">更换邮箱</a>
+            <a href="${loginUrl(next)}">更换邮箱</a>
             <button class="ghost">重新发送</button>
           </form>
         </div>`
-      : providers.length && !byEmail && email === undefined
+      : providers.length
         ? html`<div class="card login-card">
             <h1>登录</h1>
             ${alert}
             <p>没有账号会自动创建。换设备登录同一个账号，聊天记录都在。</p>
             ${providers.map((id) => html`<a class="provider ${id}" href="/login/${id}?next=${encodeURIComponent(next)}">${LOGOS[id]}通过 ${PROVIDERS[id].name} 继续</a>`)}
-            <p class="by-email"><a href="${loginUrl(next)}&by=email">使用邮箱验证码登录</a></p>
           </div>`
         : html`<div class="card login-card">
             <h1>邮箱登录</h1>
@@ -506,7 +503,6 @@ function loginPage({ next, email, challenge, error, byEmail }: LoginForm, canSen
               <input id="email" name="email" type="email" maxlength="254" value="${email ?? ''}" autocomplete="email" autofocus required />
               <p><button style="width:100%">发送验证码</button></p>
             </form>
-            ${providers.length ? html`<p class="by-email"><a href="${loginUrl(next)}">通过 ${providers.map((id) => PROVIDERS[id].name).join(' 或 ')} 登录</a></p>` : ''}
           </div>`,
   )
 }

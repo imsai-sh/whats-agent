@@ -25,7 +25,7 @@ async function publicKey({ id, name, keysUrl }: Issuer, kid: string) {
       cache.set(keysUrl, { keys: ((await r.json()) as { keys: Key[] }).keys, fetchedAt: now() })
     } catch (e) {
       console.error(`拉取${name}公钥失败`, (e as Error).message)
-      throw new HttpError(503, `${id}_unavailable`, `暂时连不上${name}的登录服务，请稍后再试，或用邮箱登录`)
+      throw new HttpError(503, `${id}_unavailable`, `暂时连不上${name}的登录服务，请稍后再试，或换一种方式登录`)
     }
   }
   return find()
