@@ -147,10 +147,9 @@ export function createWeb(app: App) {
     if (c.var.user) site = site.replaceAll('href="/login">登录<', 'href="/app/">进入聊天<')
     const app = await iphoneRelease()
     if (app) {
-      // 用 iPhone 看的，直接推荐装 App；其他设备上排在桌面版和网页版后面
-      const mine = isIphone(c.req.header('User-Agent'))
-      const button = String(html`<a class="btn${mine ? '' : ' ghost'}" href="${app.url}">${iphoneLabel(app)}</a>`)
-      site = mine ? site.replaceAll(DESKTOP_BUTTON, () => button) : site.replaceAll(WEB_BUTTON, () => WEB_BUTTON + button)
+      // 主推桌面版和 iPhone 版，网页版排在最后；iPhone 装不了桌面版，只推荐 App
+      const button = String(html`<a class="btn" href="${app.url}">${iphoneLabel(app)}</a>`)
+      site = site.replaceAll(DESKTOP_BUTTON, () => (isIphone(c.req.header('User-Agent')) ? button : DESKTOP_BUTTON + button))
     }
     return c.html(site)
   })
@@ -544,7 +543,6 @@ interface IphoneRelease {
 
 /** 官网首页上的按钮，要和 apps/web/site.html 里的一字不差 */
 const DESKTOP_BUTTON = '<a class="btn" href="/download">下载桌面版</a>'
-const WEB_BUTTON = '<a class="btn ghost" href="/app/">进入网页版</a>'
 
 const isIphone = (ua = '') => /iPhone|iPod/i.test(ua)
 const isBeta = (app: IphoneRelease) => new URL(app.url).host === 'testflight.apple.com'

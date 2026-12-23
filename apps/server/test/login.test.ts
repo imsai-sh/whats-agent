@@ -299,7 +299,7 @@ describe('网页会话', () => {
     for (const path of ['/', '/download']) for (const device of [iphone, mac]) expect(await see(path, device)).toContain(`href="${url}"`)
     // iPhone 装不了桌面版，不推荐
     expect(await see('/', iphone)).not.toContain('下载桌面版')
-    expect(await see('/', mac)).toContain('下载桌面版')
+    expect(await see('/', mac)).toMatch(/下载桌面版<\/a><a class="btn" href="[^"]+">安装 iPhone 公测版<\/a><a class="btn ghost" href="\/app\/">进入网页版/)
     expect(await see('/download', iphone)).toContain('WhatsAgent iPhone 版')
     expect(await see('/download', mac)).toContain('iPhone（TestFlight 公测版）')
 
