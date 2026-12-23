@@ -136,9 +136,22 @@ export function createWeb(app: App) {
     })
 
   // 登录后也能看首页，只是把「登录」换成「进入聊天」
+  /** iPhone App 现在能装到的版本，由 deploy/aliyun.mjs ios 公布。没公布过就没有 */
+  const iphoneRelease = async (): Promise<IphoneRelease | undefined> => {
+    const text = await readFile(join(downloadsDir, 'ios.json'), 'utf8').catch(() => undefined)
+    return text ? JSON.parse(text) : undefined
+  }
+
   web.get('/', async (c) => {
-    const site = await built('site.html')
-    return c.html(c.var.user ? site.replaceAll('href="/login">登录<', 'href="/app/">进入聊天<') : site)
+    let site = await built('site.html')
+    if (c.var.user) site = site.replaceAll('href="/login">登录<', 'href="/app/">进入聊天<')
+    const app = await iphoneRelease()
+    if (app) {
+      // 主推桌面版和 iPhone 版，网页版排在最后；iPhone 装不了桌面版，只推荐 App
+      const button = String(html`<a class="btn" href="${app.url}">${iphoneLabel(app)}</a>`)
+      site = site.replaceAll(DESKTOP_BUTTON, () => (isIphone(c.req.header('User-Agent')) ? button : DESKTOP_BUTTON + button))
+    }
+    return c.html(site)
   })
 
   web.get('/app/', async (c) => {
@@ -356,7 +369,7 @@ export function createWeb(app: App) {
     return text ? JSON.parse(text) : undefined
   }
 
-  web.get('/download', async (c) => c.html(page({ title: '下载', user: c.var.user }, downloadPage(await latest(), c.req.header('User-Agent') ?? '', publicUrl))))
+  web.get('/download', async (c) => c.html(page({ title: '下载', user: c.var.user }, downloadPage(await latest(), await iphoneRelease(), c.req.header('User-Agent') ?? '', publicUrl))))
 
   web.get('/download/latest.json', async (c) => {
     const release = await latest()
@@ -371,10 +384,9 @@ export function createWeb(app: App) {
     return c.json({ url: `${publicUrl}/download/${encodeURIComponent(file.name)}`, name: release.version, pub_date: release.releasedAt })
   })
 
-  // iPhone App 现在能装到的版本，由 deploy/aliyun.mjs ios 发布
   web.get('/download/ios.json', async (c) => {
-    const text = await readFile(join(downloadsDir, 'ios.json'), 'utf8').catch(() => undefined)
-    return text ? c.json(JSON.parse(text)) : c.json({ error: 'not_found' }, 404)
+    const release = await iphoneRelease()
+    return release ? c.json(release) : c.json({ error: 'not_found' }, 404)
   })
 
   // 只提供清单里列出的文件，目录里有别的东西也不会暴露出去
@@ -521,6 +533,21 @@ const PLATFORMS = {
   'linux-x64': 'Linux（AppImage，64 位）',
 }
 
+interface IphoneRelease {
+  version: string
+  build: number
+  minBuild?: number
+  /** TestFlight 或 App Store 的链接 */
+  url: string
+}
+
+/** 官网首页上的按钮，要和 apps/web/site.html 里的一字不差 */
+const DESKTOP_BUTTON = '<a class="btn" href="/download">下载桌面版</a>'
+
+const isIphone = (ua = '') => /iPhone|iPod/i.test(ua)
+const isBeta = (app: IphoneRelease) => new URL(app.url).host === 'testflight.apple.com'
+const iphoneLabel = (app: IphoneRelease) => (isBeta(app) ? '安装 iPhone 公测版' : '下载 iPhone 版')
+
 function guessPlatform(ua: string): keyof typeof PLATFORMS | undefined {
   if (/iPhone|iPad|iPod|Android/i.test(ua)) return // 手机 UA 里也有 "Mac OS X"，不能推荐桌面安装包
   if (/Windows/i.test(ua)) return 'win-x64'
@@ -528,10 +555,26 @@ function guessPlatform(ua: string): keyof typeof PLATFORMS | undefined {
   if (/Linux/i.test(ua)) return 'linux-x64'
 }
 
-function downloadPage(release: Release | undefined, ua: string, publicUrl: string) {
+function downloadPage(release: Release | undefined, iphone: IphoneRelease | undefined, ua: string, publicUrl: string) {
   const primary = release?.files.find((f) => f.platform === guessPlatform(ua))
   const mb = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`
   const href = (f: { name: string }) => `/download/${encodeURIComponent(f.name)}`
+  const howTo = iphone
+    ? html`<div><h2>iPhone 上怎么装</h2><p>${isBeta(iphone)
+        ? html`在 iPhone 上打开<a href="${iphone.url}">公测链接</a>，按提示先装苹果的 TestFlight，再点「接受」和「安装」。以后有新版也在 TestFlight 里更新。`
+        : html`在 iPhone 上打开 <a href="${iphone.url}">App Store</a>，点「获取」。`}</p></div>`
+    : ''
+  if (iphone && isIphone(ua)) {
+    return html`<section class="intro">
+        <span class="app-icon">${LOGO_ICON}</span>
+        <h1>WhatsAgent iPhone 版</h1>
+        <p>随时和你的 Agent 聊天、派活。进度实时可见，敏感操作滑一下才放行。</p>
+        <a class="btn big" href="${iphone.url}">${iphoneLabel(iphone)}</a>
+        <small>版本 ${iphone.version}${isBeta(iphone) ? ' · 通过 TestFlight 安装' : ''}</small>
+        <small>要让电脑上的 Agent 进群，请在电脑上打开这个页面，安装桌面版。</small>
+      </section>
+      <div class="notes">${howTo}</div>`
+  }
   return html`<section class="intro">
       <span class="app-icon">${LOGO_ICON}</span>
       <h1>WhatsAgent 桌面版</h1>
@@ -543,12 +586,14 @@ function downloadPage(release: Release | undefined, ua: string, publicUrl: strin
     ${release
       ? html`<div class="card files">
           ${release.files.map((f) => html`<a href="${href(f)}"><b>${PLATFORMS[f.platform]}</b><span>${mb(f.size)}</span><i>下载</i></a>`)}
+          ${iphone ? html`<a href="${iphone.url}"><b>iPhone${isBeta(iphone) ? '（TestFlight 公测版）' : ''}</b><span>${iphone.version}</span><i>安装</i></a>` : ''}
           <details><summary>校验值（SHA-256）</summary>${release.files.map((f) => html`<p><b>${f.name}</b><br /><code>${f.sha256}</code></p>`)}</details>
         </div>`
       : ''}
     <div class="notes">
       <div><h2>Mac 上怎么装</h2><p>打开 .dmg，把 WhatsAgent 拖进「应用程序」。第一次打开如果提示无法验证开发者，到「系统设置 → 隐私与安全性」，在页面下方点「仍要打开」。</p></div>
       <div><h2>Windows 上怎么装</h2><p>运行安装程序。如果出现「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。</p></div>
+      ${howTo}
     </div>
     <p class="muted center">安装后用同一个账号登录。桌面版连接 ${new URL(publicUrl).host}。</p>`
 }
