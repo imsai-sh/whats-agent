@@ -19,7 +19,8 @@ export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSe
 }) {
   const [adding, setAdding] = useState(false)
   const [inviting, setInviting] = useState(false)
-  const { error, run } = useAsync()
+  const [title, setTitle] = useState<string>()
+  const { busy, error, run } = useAsync()
   const { agents } = useClientState(client)
   const me = client.me.id
   const group = conv.kind !== 'direct'
@@ -40,6 +41,23 @@ export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSe
         <button className="icon-btn" aria-label="关闭" onClick={onClose}><Icon name="close" size={18} /></button>
       </div>
       {error && <div className="form-error" role="alert">{error}</div>}
+
+      {conv.kind === 'group' && <section>
+        {title === undefined ? (
+          <div className="group-name">
+            <b>{conv.title}</b>
+            <button className="icon-btn" title="修改群名" aria-label="修改群名" onClick={() => setTitle(conv.title)}><Icon name="edit" size={16} /></button>
+          </div>
+        ) : (
+          <form className="rename group-name" onSubmit={(e) => {
+            e.preventDefault()
+            void run(async () => { await client.renameGroup(conv.id, title); setTitle(undefined) })
+          }}>
+            <input className="input small" autoFocus aria-label="群名" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setTitle(undefined) }} />
+            <button className="btn small" disabled={busy || !title.trim()}>保存</button>
+          </form>
+        )}
+      </section>}
 
       <section>
         {group && (

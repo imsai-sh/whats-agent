@@ -57,6 +57,7 @@ describe('举报和拉黑', () => {
     const id = await a.group('群')
     await rejects(a.send(id, '这是坏词'), /objectionable/)
     await rejects(a.post('/conversations', { kind: 'group', title: '坏词', members: [] }), /objectionable/)
+    expect((await t.call(`/api/conversations/${id}`, { method: 'PATCH', token: a.token, json: { title: '坏词群' } })).status).toBe(400)
     await a.send(id, '正常')
   })
 })

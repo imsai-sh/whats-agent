@@ -180,6 +180,18 @@ export async function setNotifyMode(app: App, tx: Tx, actorId: string, conversat
   await broadcastChange(app, tx, conversationId, { notifyMode: mode })
 }
 
+/** 改群名（群里任何一个人都可以改；私聊的标题就是对方的名字，不能改） */
+export async function setTitle(app: App, tx: Tx, actorId: string, conversationId: string, input: unknown) {
+  const title = typeof input === 'string' ? input.trim().replace(/\s+/g, ' ').slice(0, 60) : ''
+  if (!title) throw new HttpError(400, 'invalid', '群名不能为空')
+  const conv = await memberConversation(tx, conversationId, actorId)
+  if (conv.kind !== 'group') throw new HttpError(400, 'invalid', '只有群聊可以改名')
+  if (conv.title === title) return
+  await tx.run('UPDATE conversations SET title = $2 WHERE id = $1', [conversationId, title])
+  await appendSystem(app, tx, conversationId, { type: 'title_changed', title, by: await userName(tx, actorId) })
+  await broadcastChange(app, tx, conversationId, { title })
+}
+
 /** 会话存在且这个人（或 Agent）是成员，否则一律说不存在 */
 export async function memberConversation(sql: Sql, conversationId: string, memberId: string): Promise<ConversationRow> {
   const conv = await sql.one<ConversationRow>(

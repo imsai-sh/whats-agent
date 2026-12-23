@@ -573,9 +573,12 @@ final class Store {
         try await api.send("DELETE", "/conversations/\(id)/members/\(member)", as: Ignored.self)
     }
 
-    func setNotifyMode(_ id: String, _ mode: String) async throws {
+    func setNotifyMode(_ id: String, _ mode: String) async throws { try await edit(id, ["notifyMode": .string(mode)]) }
+    func rename(group id: String, _ title: String) async throws { try await edit(id, ["title": .string(title)]) }
+
+    private func edit(_ id: String, _ json: [String: JSON]) async throws {
         nonisolated struct R: Decodable { var conversation: Conversation }
-        let r: R = try await api.send("PATCH", "/conversations/\(id)", ["notifyMode": .string(mode)])
+        let r: R = try await api.send("PATCH", "/conversations/\(id)", json)
         put(r.conversation)
     }
 

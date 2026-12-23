@@ -464,6 +464,8 @@ button.status:hover { color: var(--fg); }
 .rename { display: flex; gap: 6px; padding-bottom: 12px; }
 .rename .input { margin: 0; min-width: 0; }
 .rename .btn { white-space: nowrap; }
+.group-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 0 0 8px; }
+.group-name b { min-width: 0; overflow-wrap: anywhere; }
 .overlay { position: fixed; inset: 0; background: light-dark(#0000003d, #0000008c); display: flex; align-items: center; justify-content: center; z-index: 50; animation: appear .12s; -webkit-app-region: no-drag; }
 .modal { width: 440px; max-width: calc(100vw - 24px); max-height: 86dvh; display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); animation: pop .14s ease; }
 .modal.wide { width: 580px; }
