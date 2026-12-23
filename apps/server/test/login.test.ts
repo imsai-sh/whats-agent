@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { randomId, type LoginChallenge } from '@agent-im/protocol'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
+import { createSession } from '../src/accounts.ts'
 import { clean } from '../src/housekeeping.ts'
 import { sha256 } from '../src/hash.ts'
 import { useServer } from './harness.ts'
@@ -18,7 +19,7 @@ writeFileSync(join(dir, 'app/assets/x-1.js'), 'ok')
 const apple = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const appleKeys = { keys: [{ ...apple.publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }] }
 const keysUrl = `data:application/json,${encodeURIComponent(JSON.stringify(appleKeys))}`
-const t = useServer({ webDir: dir, downloadsDir: dir, appleKeysUrl: keysUrl, contactEmail: 'privacy@example.com', googleClientId: 'google-client', appleWebId: 'apple-web', googleKeysUrl: `${keysUrl}#google`, googlePhotosUrl: 'http://:photo-key@127.0.0.1:9/photo' })
+const t = useServer({ webDir: dir, downloadsDir: dir, appleKeysUrl: keysUrl, contactEmail: 'privacy@example.com', review: { email: 'review@example.com', code: '246810' }, googleKeysUrl: `${keysUrl}#google`, googlePhotosUrl: 'http://:photo-key@127.0.0.1:9/photo' })
 
 let nextIp = 0
 function device() {
@@ -48,6 +49,7 @@ describe('邮箱登录', () => {
   })
 
   it('首次验证才建号，同一邮箱复用账号；公开信息里没有邮箱，验证码不明文保存', async () => {
+    expect(await t.api('/auth/methods')).toEqual({ email: true })
     const d = device()
     const email = 'private+im@example.org'
     const login = await d.request('  Private+IM@EXAMPLE.org  ')
@@ -498,6 +500,8 @@ describe('苹果账号登录', () => {
 })
 
 describe('去别家网站登录', () => {
+  beforeAll(() => void Object.assign(t.app.config, { googleClientId: 'google-client', appleWebId: 'apple-web' }))
+
   const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
   function identity(claims: Record<string, unknown>, key = apple.privateKey) {
     const body = `${part({ alg: 'RS256', kid: 'k1' })}.${part({ iss: 'https://accounts.google.com', aud: 'google-client', exp: Math.floor(Date.now() / 1000) + 600, ...claims })}`
@@ -581,8 +585,37 @@ describe('去别家网站登录', () => {
     const u = await t.human('phone-other')
     const again = await begin(`?app=${sha256(verifier)}`)
     const refused = await callback({ state: again.state, id_token: identity({ nonce: again.state, sub: 'g-phone2', email: u.email, email_verified: true }) })
-    expect(new URL(refused.headers.get('Location')!).searchParams.get('error')).toContain('请用邮箱验证码登录')
+    expect(new URL(refused.headers.get('Location')!).searchParams.get('error')).toContain('Google 不能确认')
     for (const bad of ['', 'short', `${sha256(verifier)}!`]) expect((await open(`/login/google?app=${encodeURIComponent(bad)}`)).status).toBe(400)
+  })
+
+  it('邮箱登录停用，只留审核用的演示账号；登录后仍能绑定邮箱，绑定的验证码不能拿来登录', async () => {
+    expect(await t.api('/auth/methods')).toEqual({ email: false })
+    for (const path of ['/login', '/login?by=email']) expect(await (await open(path)).text()).not.toContain('邮箱')
+
+    const d = device()
+    const old = await t.human('closed')
+    const sent = t.sent.length
+    const refused = await d.send(old.email)
+    expect([refused.status, await refused.json()]).toEqual([403, { error: 'email_login_closed', message: '邮箱验证码登录已停用，请通过 Google 或 Apple 登录' }])
+    const page = await d.form('/login/code', { email: old.email })
+    expect([page.status, await page.text()]).toEqual([403, expect.stringContaining('已停用')])
+    expect(t.sent.length).toBe(sent)
+
+    // 自己申请绑定用的验证码，换不来登录状态
+    const request = async (email: string) => ({ email, ...(await old.post('/auth/email/request', { email })), code: t.codeFor(email) })
+    const code = await request(old.email)
+    expect((await d.verify(code)).status).toBe(403)
+    expect((await d.form('/login', code)).status).toBe(403)
+
+    const { user: { id }, email } = await login({ sub: 'g-bind', name: '没有邮箱' })
+    expect(email).toBeNull()
+    const token = await createSession(t.app.db, id)
+    const { challenge } = await t.api('/auth/email/request', { method: 'POST', token, json: { email: 'bind@example.com' } })
+    expect(await t.api('/me/email', { method: 'POST', token, json: { email: 'bind@example.com', challenge, code: t.codeFor('bind@example.com') } })).toEqual({ email: 'bind@example.com' })
+
+    const review = (await (await d.send('Review@example.com')).json()) as LoginChallenge
+    expect((await d.verify({ email: 'review@example.com', challenge: review.challenge, code: '246810' })).status).toBe(200)
   })
 
   describe('苹果', () => {
@@ -677,15 +710,14 @@ describe('去别家网站登录', () => {
     expect(await t.app.db.query('SELECT 1 FROM browser_logins')).toEqual([])
   })
 
-  it('同一个 Gmail 或企业邮箱进同一个账号；别家邮箱要用验证码登录', async () => {
+  it('同一个 Gmail 或企业邮箱进同一个账号；别家邮箱不行', async () => {
     const claims = { sub: 'g-new', ...gmail('new') }
     const both = await Promise.all([login(claims), login(claims)])
     expect(both[0].user.id).toBe(both[1].user.id)
     expect((await login({ sub: 'g-new' })).user.id).toBe(both[0].user.id)
 
-    const d = device()
-    const known = (await (await d.verify(await d.request('known@gmail.com'))).json()) as any
-    expect((await login({ sub: 'g-known', ...gmail('Known') })).user.id).toBe(known.user.id)
+    const known = await t.human('known', 'known@gmail.com')
+    expect((await login({ sub: 'g-known', ...gmail('Known') })).user.id).toBe(known.id)
     // 已经连着一个 Google 账号，不会被另一个顶掉
     expect(await login({ sub: 'g-second', ...gmail('known') })).toMatchObject({ email: null })
 
@@ -695,7 +727,7 @@ describe('去别家网站登录', () => {
     const u = await t.human('outside')
     const { state } = await begin()
     const refused = await callback({ state, id_token: identity({ nonce: state, sub: 'g-out', email: u.email, email_verified: true }) })
-    expect([refused.status, await refused.text()]).toEqual([409, expect.stringContaining('请用邮箱验证码登录')])
+    expect([refused.status, await refused.text()]).toEqual([409, expect.stringContaining('Apple 账号登录，或写信到 privacy@example.com 找回')])
     expect(await login({ sub: 'g-out2', email: 'nobody@example.com', email_verified: true })).toMatchObject({ email: null, google: true })
   })
 

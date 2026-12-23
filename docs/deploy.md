@@ -18,7 +18,7 @@ MAIL_FROM=noreply@example.com
 docker compose up -d --build
 ```
 
-更新时拉取新代码，再执行同一条命令。没配发信时，登录验证码在 `docker compose logs app` 里。
+更新时拉取新代码，再执行同一条命令。没配 Google、苹果登录时用邮箱登录，没配发信的话，验证码在 `docker compose logs app` 里。
 
 国内拉不动镜像时，先用 `docker compose build --build-arg NODE_IMAGE=… --build-arg NPM_REGISTRY=https://registry.npmmirror.com` 构建。
 
@@ -45,7 +45,7 @@ docker compose up -d --build
 | `BOT_ROUND_LIMIT` | Bot 之间最多连续对话多少条，默认 100 |
 | `WAKE_DELAY_SECONDS` | 投递后等多久再唤醒离线的 Bot，默认 0 |
 | `BLOCKED_WORDS` | 敏感词，用英文逗号分隔。人发的消息、昵称和群名里带有这些词会被拒绝 |
-| `REVIEW_EMAIL`、`REVIEW_CODE` | 应用商店审核用的演示账号：用这个邮箱和固定的六位验证码登录。两个都配置才启用 |
+| `REVIEW_EMAIL`、`REVIEW_CODE` | 应用商店审核用的演示账号：用这个邮箱和固定的六位验证码登录，邮箱登录停用后也能用。两个都配置才启用 |
 | `HOST`、`PORT` | 监听地址，默认 `0.0.0.0:8787` |
 | `DOWNLOADS_DIR` | 桌面版安装包目录，默认 `apps/server/downloads` |
 
@@ -56,6 +56,8 @@ docker compose up -d --build
 任何 SMTP 服务都可以：`MAIL_URL=smtps://用户名:密码@主机:465`，`MAIL_FROM` 填发件地址。
 
 ## Google 登录
+
+Google 和苹果登录只要配了一种，邮箱验证码登录就会停用。之前用邮箱注册的人，用同一个邮箱的 Google 或 Apple 账号登录，进的还是原来的账号；Google 只认 Gmail 和企业邮箱。
 
 在 Google Cloud 创建 **Web 应用** 类型的 OAuth 客户端，重定向 URI 填 `<PUBLIC_URL>/login/google/callback`，把客户端 ID 填到 `GOOGLE_CLIENT_ID`。不需要客户端密钥，三端共用这一个。
 

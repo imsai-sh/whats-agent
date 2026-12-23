@@ -30,7 +30,11 @@ export const google: Provider = {
         const known = await tx.one<UserRow>('SELECT * FROM users WHERE google_id = $1', [sub])
         if (known) return known
         const owner = address && (await tx.one<UserRow>('SELECT * FROM users WHERE email = $1', [address]))
-        if (owner && !email) throw new HttpError(409, 'email_taken', `${address} 已经有账号了，请用邮箱验证码登录`)
+        if (owner && !email) {
+          const { appleWebId, contactEmail } = app.config
+          const ways = [appleWebId && '用同一个邮箱的 Apple 账号登录', contactEmail && `写信到 ${contactEmail} 找回`].filter(Boolean)
+          throw new HttpError(409, 'email_taken', `${address} 已经有账号了，但 Google 不能确认这个邮箱现在归你。请${ways.join('，或') || '联系站点管理员'}`)
+        }
         return owner && !owner.google_id
           ? (await tx.one<UserRow>('UPDATE users SET google_id = $2 WHERE id = $1 RETURNING *', [owner.id, sub]))!
           : createUser(tx, claims.name, { email: owner ? null : email, googleId: sub })

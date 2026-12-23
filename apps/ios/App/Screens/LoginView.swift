@@ -8,7 +8,8 @@ struct LoginView: View {
     /// 用 Google、苹果账号登录的忙碌和出错状态
     @State private var runner = Runner()
     @State private var editingServer = false
-    /// 点了用邮箱登录
+    /// 站点没开启 Google、苹果登录时才显示邮箱登录
+    @State private var emailOpen = false
     @State private var byEmail = false
     @FocusState private var focus: EmailForm.Field?
     @Environment(\.colorScheme) private var scheme
@@ -25,6 +26,8 @@ struct LoginView: View {
                 Text(challenge == nil ? "你的 Agent，\n都在一个群里。" : "查收验证码")
                     .font(.system(size: 36, weight: .bold))
                     .contentTransition(.numericText())
+                    // 应用商店审核员用演示账号登录的入口，写在审核备注里
+                    .onLongPressGesture(minimumDuration: 2) { openEmail() }
                     .padding(.bottom, 8)
                 Text(challenge == nil ? "手机上说一句，它们就开始干活。" : "已发到 \(email)")
                     .foregroundStyle(Theme.secondary)
@@ -38,16 +41,18 @@ struct LoginView: View {
                     if challenge == nil { quiet("通过 Google 或 Apple 登录") { byEmail = false; focus = nil } }
                 } else {
                     accounts
-                    quiet("使用邮箱验证码登录") { runner.error = nil; byEmail = true; focus = .email }.disabled(runner.busy)
+                    if emailOpen { quiet("使用邮箱验证码登录", action: openEmail).disabled(runner.busy) }
                 }
                 Text(Pages.agreement(session.api?.base, "登录即表示同意"))
-                    .font(.caption).foregroundStyle(Theme.secondary).tint(Theme.link).frame(maxWidth: .infinity).padding(.top, 2)
+                    .font(.caption).foregroundStyle(Theme.secondary).tint(Theme.link).frame(maxWidth: .infinity).padding(.top, byEmail || emailOpen ? 2 : 20)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
         }
         .animation(Theme.spring, value: challenge?.challenge)
         .animation(Theme.spring, value: byEmail)
+        .animation(Theme.spring, value: emailOpen)
+        .task(id: session.server) { emailOpen = await session.emailLoginOpen() }
         .animation(Theme.spring, value: runner.error)
         .animation(Theme.soft, value: focus)
         .overlay(alignment: .topTrailing) {
@@ -61,7 +66,12 @@ struct LoginView: View {
         } message: { Text("默认连接打包时指定的站点") }
     }
 
-    /// 主推 Google 和苹果。一个描边一个实心，免得两块黑叠在一起。邮箱收在下面一行里：邮箱可以随便注册，账号不如这两种可靠
+    private func openEmail() {
+        guard !runner.busy, !byEmail else { return }
+        runner.error = nil; byEmail = true; focus = .email
+    }
+
+    /// 一个描边一个实心，免得两块黑叠在一起
     private var accounts: some View {
         VStack(spacing: 12) {
             Button { runner.run { try await session.signInWithGoogle { try await webLogin.authenticate(using: $0, callback: .customScheme(LoginResult.scheme), additionalHeaderFields: [:]) } } } label: {
@@ -168,7 +178,7 @@ struct BindEmail: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(challenge == nil ? "绑定一个常用邮箱，之后在哪里都能用它的验证码登录这个账号。" : "验证码已发到 \(email)")
+            Text(challenge == nil ? "绑定常用邮箱（推荐 Gmail），之后在电脑和网页上也能用它登录这个账号。" : "验证码已发到 \(email)")
                 .font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             EmailForm(email: $email, challenge: $challenge, focus: $focus, request: store.requestCode) { try await store.bindEmail($0, challenge: $1, code: $2) }
         }

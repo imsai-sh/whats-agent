@@ -85,7 +85,6 @@ pre{white-space:pre-wrap;background:var(--sunken);padding:14px;border-radius:10p
 .provider{display:flex;align-items:center;justify-content:center;gap:10px;padding:11px;border-radius:10px;font-weight:500;transition:opacity .12s,background .12s}
 .login-card a.provider{font-size:15px}.login-card a.google{color:var(--fg);background:light-dark(#fff,#131314);box-shadow:inset 0 0 0 1px light-dark(#0000002e,#ffffff3d)}.google:hover{background:light-dark(#f4f4f6,#232326)}
 .login-card a.apple{color:var(--on-ink);background:var(--ink)}.apple:hover{opacity:.86}.provider+.provider{margin-top:10px}
-.by-email{text-align:center;margin:18px 0 -6px}.login-card .by-email a{font-size:13px}
 .doc{padding:32px 40px}.doc h2{margin:28px 0 8px}.doc p,.doc ul{margin:0 0 10px}.doc ul{padding-left:20px}.doc li{margin:6px 0}
 footer{text-align:center;padding:0 20px 28px;font-size:13px}footer a{color:var(--muted);text-decoration:none}
 @media(max-width:710px){

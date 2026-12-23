@@ -51,6 +51,13 @@ final class Session {
         return api
     }
 
+    /// 站点要不要邮箱登录。问不到就当要，免得没有办法登录
+    func emailLoginOpen() async -> Bool {
+        nonisolated struct Methods: Decodable { var email: Bool }
+        guard let api, let methods: Methods = try? await api.get("/auth/methods") else { return true }
+        return methods.email
+    }
+
     func requestCode(_ email: String) async throws -> Challenge {
         try await connection().send("POST", "/auth/email/request", ["email": .string(email)])
     }
@@ -74,7 +81,7 @@ final class Session {
     func finishApple(_ result: Result<ASAuthorization, any Error>) async throws {
         let auth: ASAuthorization
         do { auth = try result.get() } catch let e as ASAuthorizationError where e.code == .canceled { return } catch {
-            throw APIError(status: 0, code: "apple", message: "苹果登录没有完成。请确认这台手机已登录 Apple 账号，或改用邮箱。")
+            throw APIError(status: 0, code: "apple", message: "苹果登录没有完成。请确认这台手机已登录 Apple 账号，或换一种方式登录。")
         }
         guard let id = auth.credential as? ASAuthorizationAppleIDCredential, let token = id.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
         // 苹果只在第一次登录时给名字

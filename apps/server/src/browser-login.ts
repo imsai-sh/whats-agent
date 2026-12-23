@@ -32,6 +32,9 @@ export interface Provider {
 export const PROVIDERS = { google, apple: appleWeb }
 export type ProviderId = keyof typeof PROVIDERS
 
+/** 这个站点开启了哪几家 */
+export const enabledProviders = (app: App) => (Object.keys(PROVIDERS) as ProviderId[]).filter((id) => PROVIDERS[id].clientId(app))
+
 export const LOGIN_TTL = 10 * MINUTE
 
 /** 登录结果交回哪里：桌面版的本机端口、iPhone App，都没有就是网页自己 */
@@ -47,7 +50,7 @@ const expired = () => new HttpError(400, 'login_expired', '这次登录已失效
 export async function startBrowserLogin(app: App, id: ProviderId, { browserHash, next, port, app: fromApp }: Origin & { browserHash: string }): Promise<string> {
   const { name, clientId, authorizeUrl, params } = PROVIDERS[id]
   const client = clientId(app)
-  if (!client) throw new HttpError(404, 'not_configured', `这个站点没有开启 ${name} 登录，请用邮箱登录`)
+  if (!client) throw new HttpError(404, 'not_configured', `这个站点没有开启 ${name} 登录，请换一种方式登录`)
   const state = randomId('', 32)
   await app.db.run('INSERT INTO browser_logins (state_hash, browser_hash, provider, next, port, app, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
     sha256(state), browserHash, id, next, port ?? null, !!fromApp, now() + LOGIN_TTL,
