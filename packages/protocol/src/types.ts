@@ -91,6 +91,7 @@ export type SystemEvent =
   | { type: 'conversation_created'; title: string; by: string }
   | { type: 'bot_round_limit'; limit: number }
   | { type: 'notify_mode_changed'; mode: NotifyMode; by: string }
+  | { type: 'title_changed'; title: string; by: string }
   | { type: 'meeting_ended'; by: string }
 
 export interface StoredMessage {

@@ -381,6 +381,11 @@ export class ChatClient {
     this.putConversation(r.conversation)
   }
 
+  async renameGroup(conversationId: string, title: string) {
+    const r = await this.api.patch<{ conversation: ConversationSummary }>(`/conversations/${conversationId}`, { title })
+    this.putConversation(r.conversation)
+  }
+
   async removeMember(conversationId: string, memberId: string) {
     await this.api.del(`/conversations/${conversationId}/members/${memberId}`)
   }

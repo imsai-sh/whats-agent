@@ -95,6 +95,8 @@ export function systemLine(m: StoredMessage, c: ConversationSummary | undefined,
       return `Agent 之间已连续对话 ${s.limit} 条，先停下来，有人发言后再继续`
     case 'meeting_ended':
       return `${s.by} 结束了会议`
+    case 'title_changed':
+      return `${s.by} 把群名改成了「${s.title}」`
     case 'notify_mode_changed':
       return `${s.by} 把群通知设置为「${NOTIFY_MODES[s.mode].label}」`
   }

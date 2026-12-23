@@ -66,6 +66,15 @@ describe('发消息', () => {
     await until(() => changes(bob).length === 4)
     expect(changes(bob).slice(2)).toEqual([{ notifyMode: 'mention' }, { left: [carol.id] }])
     await until(() => carol.events.some((e) => e.type === 'conversation_removed'))
+
+    const rename = (who: typeof bob, id: string, title: unknown) => t.call(`/api/conversations/${id}`, { method: 'PATCH', token: who.token, json: { title } })
+    expect((await (await rename(bob, group, ' 新  名字 ')).json() as any).conversation.title).toBe('新 名字')
+    await until(() => changes(alice).at(-1)?.title)
+    expect(changes(bob).at(-1)).toEqual({ title: '新 名字' })
+    expect((await alice.messages(group)).at(-1)!.system).toEqual({ type: 'title_changed', title: '新 名字', by: 'Bob' })
+    expect((await rename(bob, group, '  ')).status).toBe(400)
+    expect((await rename(carol, group, '外人')).status).toBe(404)
+    expect((await rename(alice, await alice.directWith(bot.id), '私聊')).status).toBe(400)
     expect([...full(alice), ...full(bob)]).toEqual([])
 
     // 开会的人结束会议，别人只收到会议状态

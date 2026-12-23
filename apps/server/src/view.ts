@@ -101,6 +101,8 @@ function systemText(s: SystemEvent, me: string): string {
       return `[系统] Agent 之间已连续对话 ${s.limit} 条，已暂停，等人类发言后再继续`
     case 'meeting_ended':
       return `[系统] ${s.by} 结束了会议`
+    case 'title_changed':
+      return `[系统] ${s.by} 把群名改成了「${s.title}」`
     case 'notify_mode_changed':
       return s.mode === 'all'
         ? `[系统] ${s.by} 把群设置为"每条消息都通知所有 Agent"：你会收到群里每一条消息，没 @ 你的只在确实有必要时回复`

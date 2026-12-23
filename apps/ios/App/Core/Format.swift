@@ -50,6 +50,7 @@ enum Format {
         case "member_left": return "\(who) 离开了\(place)"
         case "meeting_ended": return "\(s.by ?? "") 结束了会议"
         case "bot_round_limit": return "Bot 之间已连续对话 \(s.limit ?? 0) 条，先停下来，有人发言后再继续"
+        case "title_changed": return "\(s.by ?? "") 把群名改成了「\(s.title ?? "")」"
         case "notify_mode_changed": return "\(s.by ?? "") 把群通知设置为「\(s.mode == "all" ? "不用 @，都能收到" : "@ 谁，谁收到")」"
         default: return ""
         }

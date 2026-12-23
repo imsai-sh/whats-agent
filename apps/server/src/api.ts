@@ -26,6 +26,7 @@ import {
   memberConversation,
   removeMember,
   setNotifyMode,
+  setTitle,
 } from './conversations.ts'
 import { agentInfo, hasFallback, isOnline, type AgentRow, type UserRow } from './db.ts'
 import { verifyAppleLogin } from './apple-login.ts'
@@ -410,6 +411,8 @@ export function createApi(app: App) {
     const id = c.req.param('id')
     const b = await body(c)
     await memberConversation(db, id, c.var.user.id)
+    checkText(app, b.title)
+    if (b.title != null) await db.tx((tx) => setTitle(app, tx, c.var.user.id, id, b.title))
     if (b.notifyMode != null) await db.tx((tx) => setNotifyMode(app, tx, c.var.user.id, id, b.notifyMode))
     return c.json({ conversation: await conversationSummary(app, id, c.var.user.id) })
   })
