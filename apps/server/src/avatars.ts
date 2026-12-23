@@ -1,5 +1,5 @@
 import { randomId } from '@agent-im/protocol'
-import { HttpError, type App } from './app.ts'
+import type { App } from './app.ts'
 import type { UserRow } from './db.ts'
 import { reach } from './mail.ts'
 
@@ -49,7 +49,7 @@ export async function saveGoogleAvatar(app: App, userId: string, picture: unknow
          ON CONFLICT (user_id) DO UPDATE SET id = excluded.id, mime = excluded.mime, data = excluded.data`,
         [userId, id, mime, data],
       )
-      // 第一次直接用上；本人关掉过就一直关着
+      // 第一次直接用上，之后跟着更新。早先的版本能关掉头像，关过的不替他打开
       if (!old || avatar) await tx.run('UPDATE users SET avatar = $2 WHERE id = $1', [userId, id])
     })
   } catch (e) {
@@ -57,20 +57,6 @@ export async function saveGoogleAvatar(app: App, userId: string, picture: unknow
   }
 }
 
-export const hasGoogleAvatar = async (app: App, userId: string) => !!(await app.db.one('SELECT 1 FROM avatars WHERE user_id = $1', [userId]))
-
-/** 用或不用 Google 头像 */
-export async function useGoogleAvatar(app: App, userId: string, on: boolean) {
-  const user = await app.db.one<UserRow>(
-    on
-      ? 'UPDATE users u SET avatar = a.id FROM avatars a WHERE u.id = $1 AND a.user_id = u.id RETURNING u.*'
-      : 'UPDATE users SET avatar = NULL WHERE id = $1 RETURNING *',
-    [userId],
-  )
-  if (!user) throw new HttpError(404, 'no_avatar', '还没有取到 Google 头像，请用 Google 账号重新登录一次')
-  return user
-}
-
-/** 只给正在用的。本人关掉后，拿着旧地址也看不到 */
+/** 只给正在用的，换掉的旧头像拿着地址也看不到 */
 export const findAvatar = (app: App, id: string) =>
   app.db.one<{ data: Buffer; mime: string }>('SELECT a.data, a.mime FROM avatars a JOIN users u ON u.avatar = a.id WHERE a.id = $1', [id])

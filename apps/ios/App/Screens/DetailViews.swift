@@ -487,9 +487,6 @@ struct MeView: View {
                 Section { Button("让朋友扫码加我", systemImage: "qrcode") { inviting = true } }.listRowBackground(Theme.raised.opacity(0.85))
                 Section {
                     Picker("外观", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue) } }.tint(Theme.secondary)
-                    if store.googleAvatar {
-                        Toggle("使用 Google 头像", isOn: Binding(get: { store.me.avatar != nil }, set: { on in runner.run { try await store.useGoogleAvatar(on) } })).disabled(runner.busy)
-                    }
                 }.listRowBackground(Theme.raised.opacity(0.85))
                 Section {
                     if let email = store.email { LabeledContent("邮箱", value: email) } else { Button("绑定邮箱", systemImage: "envelope") { binding = true } }

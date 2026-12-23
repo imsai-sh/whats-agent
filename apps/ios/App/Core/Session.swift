@@ -28,7 +28,7 @@ final class Session {
         return API(base: url)
     }
 
-    private nonisolated struct Me: Decodable { var user: User; var email: String?; var apple: Bool?; var google: Bool?; var googleAvatar: Bool?; var phoneOnly: Bool?; var appleRevoke: Bool? }
+    private nonisolated struct Me: Decodable { var user: User; var email: String?; var apple: Bool?; var google: Bool?; var phoneOnly: Bool?; var appleRevoke: Bool? }
     private nonisolated struct Login: Decodable { var token: String }
     nonisolated struct Challenge: Decodable { var challenge: String; var retryAfterSeconds: Int }
 
@@ -112,7 +112,7 @@ final class Session {
         let me: Me = try await api.get("/me")
         var api = api
         api.userId = me.user.id
-        let store = Store(api: api, me: me.user, email: me.email, googleAvatar: me.googleAvatar == true,
+        let store = Store(api: api, me: me.user, email: me.email,
                           account: me.google == true ? "Google 账号" : me.apple == true ? "Apple 账号" : nil, phoneOnly: me.phoneOnly ?? (me.email == nil), appleRevoke: me.appleRevoke == true)
         store.onSessionEnd = { [weak self] in self?.leave() }
         phase = .signedIn(store)

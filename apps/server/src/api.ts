@@ -12,7 +12,6 @@ import { activateAgent, bindAgent, createPairing, getUsablePairing, ownAgent, pa
 import { HttpError, type App } from './app.ts'
 import { deleteAccount } from './delete-account.ts'
 import { channelInfo, checkDesktopWake, clearChannel, finishDesktopWake, nextDesktopWake, setChannel, setFallback } from './desktop-wake.ts'
-import { hasGoogleAvatar, useGoogleAvatar } from './avatars.ts'
 import { decide, requestStop } from './cards.ts'
 import {
   addMember,
@@ -205,14 +204,13 @@ export function createApi(app: App) {
     const { email, apple_id: apple, google_id: google } = user
     // 只能在 iPhone 上登录的账号，接 Bot、上电脑之前要先绑一个邮箱
     const phoneOnly = !email && !(google && PROVIDERS.google.clientId(app)) && !(apple && PROVIDERS.apple.clientId(app))
-    return c.json({ user: publicUser(user), email, apple: !!apple, google: !!google, googleAvatar: await hasGoogleAvatar(app, user.id), phoneOnly, ...(apple && app.config.appleKey ? { appleRevoke: true } : {}) })
+    return c.json({ user: publicUser(user), email, apple: !!apple, google: !!google, phoneOnly, ...(apple && app.config.appleKey ? { appleRevoke: true } : {}) })
   })
   api.post('/me/email', async (c) => c.json({ email: (await bindEmail(app, c.var.user.id, (await body(c)) as EmailLogin)).email }))
   api.patch('/me', async (c) => {
-    const b = await body(c)
-    const { id } = c.var.user
-    checkText(app, b.displayName)
-    return c.json({ user: publicUser(typeof b.googleAvatar === 'boolean' ? await useGoogleAvatar(app, id, b.googleAvatar) : await renameUser(app, id, b.displayName)) })
+    const { displayName } = await body(c)
+    checkText(app, displayName)
+    return c.json({ user: publicUser(await renameUser(app, c.var.user.id, displayName)) })
   })
 
   /** 删除账号。用苹果账号登录的，App 带来一个新的授权码，用来撤销苹果那边的授权 */

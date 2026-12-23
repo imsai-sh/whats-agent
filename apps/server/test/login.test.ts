@@ -517,7 +517,7 @@ describe('去别家网站登录', () => {
   const me = async (r: Response) => {
     const sid = cookieOf(r, 'sid')
     expect(sid, await r.clone().text()).toBeTruthy()
-    return (await (await open('/api/me', sid)).json()) as { user: { id: string; displayName: string; avatar?: string }; email: string | null; google: boolean; googleAvatar: boolean; phoneOnly: boolean }
+    return (await (await open('/api/me', sid)).json()) as { user: { id: string; displayName: string; avatar?: string }; email: string | null; google: boolean; phoneOnly: boolean }
   }
   async function login(claims: Record<string, unknown>) {
     const { state, cookie } = await begin()
@@ -720,7 +720,7 @@ describe('去别家网站登录', () => {
       const claims = { sub: 'g-face', name: '有头像', picture, ...gmail('face') }
       const first = await login(claims)
       expect(asked).toEqual([{ url: '/photo/a/face=s256-c', key: 'Bearer photo-key' }])
-      expect(first).toMatchObject({ googleAvatar: true, user: { avatar: expect.any(String) } })
+      expect(first).toMatchObject({ user: { avatar: expect.any(String) } })
       const r = await image(first.user.avatar)
       expect([r.status, r.headers.get('Content-Type'), Buffer.from(await r.arrayBuffer())]).toEqual([200, 'image/png', photo])
 
@@ -740,34 +740,26 @@ describe('去别家网站登录', () => {
       expect((await image(changed)).status).toBe(200)
     })
 
-    it('关掉后别人看不到，再登录也不会自己打开；可以再打开', async () => {
+    it('以前关掉过头像的，再登录也不替他打开', async () => {
       photo = png(3)
       const claims = { sub: 'g-shy', picture, ...gmail('shy') }
       const { user } = await login(claims)
-      const d = device()
-      const { token } = (await (await d.verify(await d.request('shy@gmail.com'))).json()) as any
-      const use = (googleAvatar: boolean) => t.api('/me', { method: 'PATCH', token, json: { googleAvatar } })
-      expect((await use(false)).user.avatar).toBeUndefined()
+      await t.app.db.run('UPDATE users SET avatar = NULL WHERE id = $1', [user.id])
       expect((await image(user.avatar)).status).toBe(404)
       photo = png(4)
-      expect(await login(claims)).toMatchObject({ googleAvatar: true, user: { id: user.id } })
       expect((await login(claims)).user.avatar).toBeUndefined()
-      const { avatar } = (await use(true)).user
-      expect(Buffer.from(await (await image(avatar)).arrayBuffer())).toEqual(photo)
     })
 
     it('只认 Google 的图片；没有头像照样能登录', async () => {
       photo = Buffer.from('<svg onload="alert(1)"/>')
       asked.length = 0
-      expect(await login({ sub: 'g-svg', picture })).toMatchObject({ googleAvatar: false })
+      expect((await login({ sub: 'g-svg', picture })).user.avatar).toBeUndefined()
       expect(asked).toHaveLength(1)
       photo = png(5)
       for (const other of ['https://evil.example/a', 'http://lh3.googleusercontent.com/a', 'x', undefined]) {
         expect((await login({ sub: 'g-svg', picture: other })).user.avatar).toBeUndefined()
       }
       expect(asked).toHaveLength(1)
-      const u = await t.human('plain')
-      expect(await t.call('/api/me', { method: 'PATCH', token: u.token, json: { googleAvatar: true } }).then((r) => r.status)).toBe(404)
     })
   })
 })

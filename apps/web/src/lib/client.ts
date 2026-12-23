@@ -29,8 +29,6 @@ export interface Session {
   /** 关联了 Apple 账号。Apple 不给我们看它的账号名 */
   apple?: boolean
   google?: boolean
-  /** 存有 Google 头像，可以选择用不用 */
-  googleAvatar?: boolean
 }
 
 /** 正在发送、服务器还没确认的消息 */
@@ -477,12 +475,6 @@ export class ChatClient {
 
   async rename(displayName: string) {
     this.set({ me: (await this.api.patch<{ user: User }>('/me', { displayName })).user })
-  }
-
-  async useGoogleAvatar(on: boolean) {
-    this.set({ me: (await this.api.patch<{ user: User }>('/me', { googleAvatar: on })).user })
-    // 群聊头像里也有我
-    await this.refresh()
   }
 
   async searchUsers(q: string) {
