@@ -11,8 +11,8 @@ import { ContactList, ContactPane, REQUESTS } from './Contacts.tsx'
 import { BotSettings } from './BotSettings.tsx'
 import { FallbackWake } from './FallbackWake.tsx'
 import { ConnectAgentDialog } from './Connect.tsx'
+import { AddFriendDialog, InviteDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
 import { AddMachine } from './Machines.tsx'
-import { InviteDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
 import { MeetingHome } from './Meeting.tsx'
 import { Boundary } from './Boundary.tsx'
 import { NO_PLAN, Start } from './Start.tsx'
@@ -60,8 +60,9 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [popup, setPopup] = useState<Popup | null>(null)
   /** home：从首页去接入的，接好后回到首页接着写 */
   const [connecting, setConnecting] = useState<{ vendor?: Vendor; home?: boolean } | null>(null)
-  /** 邀请进哪个群，空的是邀请来和我聊 */
-  const [inviting, setInviting] = useState<{ to?: string } | null>(null)
+  const [addingFriend, setAddingFriend] = useState(false)
+  /** 邀请进哪个群 */
+  const [inviting, setInviting] = useState<string | null>(null)
   const [home, setHome] = useState(!!start.home)
   const [plan, setPlan] = useState(NO_PLAN)
   const [adding, setAdding] = useState(!!start.addServer)
@@ -182,7 +183,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   function startGroup(id: string, text: string, friends: boolean) {
     setPlan(NO_PLAN)
     select(id)
-    if (friends) setInviting({ to: id })
+    if (friends) setInviting(id)
     client.send(id, text).catch(() => setDrafts((d) => ({ ...d, [id]: text })))
   }
 
@@ -247,6 +248,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   }
 
   const bot = state.agents.find((a) => a.id === settings)
+  const inviteTo = state.conversations.find((c) => c.id === inviting)
   const profile = contact && contact !== REQUESTS ? all.find((r) => r.id === contact) : undefined
   const detail = tab === 'live' ? !!floor : tab !== 'contacts' ? !!activeConv || (tab === 'chats' && home) : !!profile || contact === REQUESTS
   const item = (row: ListItem, enter?: (id: string) => void) => (
@@ -381,8 +383,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
           <MenuItem icon="bot" onClick={() => { setPopup(null); setConnecting({}) }}>接入新 Bot</MenuItem>
           <MenuItem icon="machine" onClick={() => { setPopup(null); setAdding(true) }}>添加服务器</MenuItem>
           <MenuItem icon="group" onClick={() => { setPopup(null); setGrouping([]) }}>创建群聊</MenuItem>
-          <MenuItem icon="link" onClick={() => { setPopup(null); setInviting({}) }}>邀请朋友</MenuItem>
-          <MenuItem icon="search" onClick={() => { setPopup(null); search.current?.focus() }}>查找联系人</MenuItem>
+          <MenuItem icon="addPerson" onClick={() => { setPopup(null); setAddingFriend(true) }}>添加朋友</MenuItem>
         </Popover>
       )}
       {popup?.type === 'account' && (
@@ -410,7 +411,9 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       {connecting && <ConnectAgentDialog client={client} initial={connecting.vendor} onClose={() => setConnecting(null)}
         onConnected={(id, note) => void openAgent(id, note)} />}
       {adding && <AddMachine client={client} onClose={() => setAdding(false)} />}
-      {inviting && <InviteDialog client={client} conv={state.conversations.find((c) => c.id === inviting.to)} onClose={() => setInviting(null)} />}
+      {addingFriend && <AddFriendDialog client={client} onClose={() => setAddingFriend(false)}
+        onOpen={(id) => { setAddingFriend(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}
+      {inviteTo && <InviteDialog client={client} conv={inviteTo} onClose={() => setInviting(null)} />}
       {bot && <BotSettings key={bot.id} client={client} agent={bot} onClose={() => setSettings(null)} onFallback={openFallback} />}
       {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting({}) }} />}
     </div>

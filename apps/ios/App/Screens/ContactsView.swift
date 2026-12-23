@@ -69,7 +69,7 @@ struct ContactsView: View {
                     Menu("添加", systemImage: "plus") {
                         Button("接入新 Bot", systemImage: "sparkles") { router.sheet = .connect }
                         Button("添加服务器", systemImage: "server.rack") { router.sheet = .addMachine }
-                        Button("让朋友扫码加我", systemImage: "qrcode") { router.sheet = .invite }
+                        Button("添加朋友", systemImage: "person.badge.plus") { router.sheet = .addFriend }
                         Button("建群聊", systemImage: "person.3") { router.sheet = .newChat }
                     }
                 }
@@ -138,6 +138,70 @@ private struct PersonRow: View {
     var avatar: String?
     var detail: String?
     var body: some View { ContactRow(title: name, detail: detail) { Avatar(name: name, id: id, avatar: avatar, size: 46) } }
+}
+
+/// 加朋友：搜对方的昵称或用户名，或者让对方扫我的码
+struct AddFriendView: View {
+    @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    /// nil 是还没搜完
+    @State private var found: [User]?
+    @State private var runner = Runner()
+
+    var body: some View {
+        let q = String(query.trimmingCharacters(in: .whitespaces).trimmingPrefix("@"))
+        NavigationStack {
+            ScrollView {
+                if q.isEmpty {
+                    VStack(spacing: 24) {
+                        InviteCard(hint: "对方用相机扫一下，登录后就能和你聊天")
+                        HStack(spacing: 4) {
+                            Text("朋友也可以搜你的用户名 @\(store.me.username)")
+                            CopyButton(text: store.me.username).accessibilityLabel("复制用户名")
+                        }.font(.footnote).foregroundStyle(Theme.secondary)
+                    }.padding(.top, 20).padding(.horizontal, 20)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ErrorText(text: runner.error).padding(.horizontal, 20)
+                        ForEach(found ?? []) { u in
+                            Button { chat(u) } label: {
+                                ContactRow(title: u.displayName) { Avatar(name: u.displayName, id: u.id, avatar: u.avatar, size: 46) } detail: {
+                                    Text("@\(u.username)").foregroundStyle(Theme.secondary)
+                                } trailing: {
+                                    Text("聊天").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 7).background(Theme.fill, in: .capsule)
+                                }
+                            }.buttonStyle(RowStyle())
+                        }
+                    }.padding(.top, 8).disabled(runner.busy)
+                }
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .background { Backdrop() }
+            .overlay {
+                if !q.isEmpty, runner.error == nil {
+                    if found == nil { ProgressView() } else if found?.isEmpty == true { ContentUnavailableView("没有找到「\(q)」", systemImage: "magnifyingglass", description: Text("核对一下用户名，或者把你的二维码发给对方")) }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜对方的昵称或用户名")
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .task(id: q) {
+                (found, runner.error) = (nil, nil)
+                guard !q.isEmpty else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                do { found = try await store.searchUsers(q) } catch { if !Task.isCancelled { runner.error = error.localizedDescription } }
+            }
+            .navigationTitle("添加朋友").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
+        }
+    }
+
+    private func chat(_ u: User) {
+        if let chat = store.directChat(with: u.id) { return router.openChat(chat.id) }
+        runner.run { router.openChat(try await store.createConversation(group: false, members: [(u.id, .human)]).id) }
+    }
 }
 
 /// 我在中间，Bot 绕着我转。左右拨动可以转起来；正在干活的会有一束光连到我

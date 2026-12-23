@@ -459,6 +459,9 @@ button.status:hover { color: var(--fg); }
 /* ---------- 弹窗 ---------- */
 .qr { width: 208px; height: 208px; margin: 4px auto 14px; display: grid; place-items: center; }
 .qr svg { width: 100%; border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); }
+.add-friend { min-height: 400px; }
+.add-friend .search { height: 34px; margin: 0 0 12px; }
+.add-friend .row-item:first-child { border-top: 0; }
 .hint.folder { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .links { display: flex; gap: 12px; }
 .rename { display: flex; gap: 6px; padding-bottom: 12px; }
