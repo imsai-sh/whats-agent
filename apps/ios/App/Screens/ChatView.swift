@@ -89,6 +89,10 @@ struct ChatView: View {
             guard pinned else { return }
             withAnimation(keyboard ? Theme.spring : nil) { position.scrollTo(edge: .bottom) }
         }
+        // 不满一屏时，系统靠加大顶部边距把内容压在底下。App 在后台时它不更新这个边距，回来才一次补上，会把列表多推上去一截
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, _ in
+            if pinned, UIApplication.shared.applicationState != .active { position.scrollTo(edge: .bottom) }
+        }
         // 露出顶上的转圈就去接更早的
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 40 } action: { _, now in
             atTop = now
