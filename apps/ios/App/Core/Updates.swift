@@ -3,7 +3,7 @@ import Observation
 import StoreKit
 
 /// 现在能装到的版本，由服务器公布（deploy/aliyun.mjs ios）
-nonisolated struct Release: Decodable, Equatable, Sendable {
+nonisolated struct Release: Codable, Equatable, Sendable {
     var version: String
     /// 构建号每次发布都递增，新旧只看它
     var build: Int
@@ -25,7 +25,11 @@ final class Updates {
     private var skipped = UserDefaults.standard.integer(forKey: "skippedBuild")
     @ObservationIgnored private var checked: (server: URL, at: Date)?
 
-    init(build: Int = Updates.build) { self.build = build }
+    init(build: Int = Updates.build) {
+        self.build = build
+        // 上次查到的先用着，免得列表出来之后才在顶上插进一条
+        release = UserDefaults.standard.data(forKey: "release").flatMap { try? JSONDecoder().decode(Release.self, from: $0) }
+    }
 
     /// 有新版本
     var available: Release? { release.flatMap { $0.build > build ? $0 : nil } }
@@ -50,7 +54,13 @@ final class Updates {
         get async { (try? await AppTransaction.shared)?.unsafePayloadValue.environment == .sandbox }
     }
 
-    func set(_ release: Release?) { self.release = release }
+    func set(_ release: Release?) {
+        self.release = release
+        // 「必须更新」以服务器当时说的为准，不记下来
+        var saved = release
+        saved?.minBuild = nil
+        UserDefaults.standard.set(saved.flatMap { try? JSONEncoder().encode($0) }, forKey: "release")
+    }
 
     func skip() {
         guard let release else { return }
