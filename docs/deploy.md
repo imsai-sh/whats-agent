@@ -49,7 +49,7 @@ docker compose up -d --build
 | `HOST`、`PORT` | 监听地址，默认 `0.0.0.0:8787` |
 | `DOWNLOADS_DIR` | 桌面版安装包目录，默认 `apps/server/downloads` |
 
-隐私政策（`/privacy`）里的服务商和服务器所在地写的是我们自己的站点，对外提供服务前请在 `apps/server/src/privacy.ts` 里改成你的。
+对外提供服务前，请核对隐私政策（`/privacy`）是否符合你的情况，内容在 `apps/server/src/privacy.ts`。
 
 ## 发信
 
