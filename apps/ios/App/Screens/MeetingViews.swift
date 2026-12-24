@@ -97,7 +97,7 @@ struct JoinMeetingView: View {
         MeetingForm(title: "加入会议", detail: "输入会议号，或把收到的整段邀请粘贴进来。", prompt: "会议号或邀请", action: "加入", ready: found != nil, text: $code, runner: runner) {
             if let found { runner.run { router.openChat(try await store.enterMeeting(found)) } }
         }
-        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
+        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.numbersAndPunctuation)
     }
 }
 

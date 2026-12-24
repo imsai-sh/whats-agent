@@ -86,8 +86,8 @@ export function createWeb(app: App) {
   web.get('/meet/:code/skill.md', async (c) => {
     // 同上：先确认会议真的存在，再把会议号写进说明
     const code = c.req.param('code')
-    const known = await findMeeting(app, code).catch((e) => {
-      if (e instanceof HttpError) return
+    const known = await findMeeting(app, code, clientIp(app, c)).catch((e) => {
+      if (e instanceof HttpError && e.status === 404) return
       throw e
     })
     c.header('Content-Type', 'text/markdown; charset=utf-8')
@@ -200,11 +200,11 @@ export function createWeb(app: App) {
   }
 
   /** 接受邀请或进入会议，返回聊天的地址。path 不是这两种链接时原样返回 */
-  async function enter(path: string, user: UserRow): Promise<string> {
+  async function enter(c: Context, path: string, user: UserRow): Promise<string> {
     const [, kind, code] = path.match(/^\/(i|meet)\/([\w-]+)$/) ?? []
     if (!kind || !code) return path
     if (kind === 'i') return `/app/#${await app.db.tx((tx) => acceptInvite(app, tx, code, user.id))}`
-    const { id } = await findMeeting(app, code)
+    const { id } = await findMeeting(app, code, clientIp(app, c))
     await app.db.tx((tx) => enterMeeting(app, tx, id, user))
     return `/app/#${id}`
   }
@@ -212,7 +212,7 @@ export function createWeb(app: App) {
   /** 登录成功。从邀请或会议链接过来的直接进去，不用再点一次；进不去就回到链接页，那里会说明原因 */
   async function arrive(c: Context, user: UserRow, next: string) {
     await signIn(c, user.id)
-    return enter(next, user).catch((e) => {
+    return enter(c, next, user).catch((e) => {
       if (e instanceof HttpError) return next
       throw e
     })
@@ -220,7 +220,7 @@ export function createWeb(app: App) {
 
   const enterFromPage = async (c: Context<WebEnv>) => {
     const { user } = c.var
-    return c.redirect(user ? await enter(c.req.path, user) : loginUrl(c.req.path))
+    return c.redirect(user ? await enter(c, c.req.path, user) : loginUrl(c.req.path))
   }
 
   web.get('/login', (c) => {
@@ -351,7 +351,7 @@ export function createWeb(app: App) {
 
   web.get('/meet/:code', async (c) => {
     const { user } = c.var
-    const conv = await findMeeting(app, c.req.param('code'))
+    const conv = await findMeeting(app, c.req.param('code'), clientIp(app, c))
     const { code, prompt } = meetingInfo(app, conv)
     return c.html(
       page(

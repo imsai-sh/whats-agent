@@ -25,26 +25,32 @@ struct Composer: View {
             ErrorText(text: error).padding(.horizontal, 20)
             GlassEffectContainer(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 10) {
-                    Menu {
-                        // 会议里只能发文字
-                        if conversation.meeting == nil {
+                    // 会议里只能发文字
+                    if conversation.meeting == nil {
+                        Menu {
                             Button("照片", systemImage: "photo") { pickingPhotos = true }
                             Button("文件", systemImage: "folder") { pickingFile = true }
+                        } label: {
+                            Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(.primary).frame(width: 22, height: 32)
                         }
-                        if conversation.isGroup { Button("点名", systemImage: "at") { text += text.isEmpty || text.last == " " ? "@" : " @"; focused = true } }
-                    } label: {
-                        Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(.primary).frame(width: 22, height: 32)
+                        // 菜单只能用系统的玻璃按钮：外面套 glassEffect 的话，展开后里面的选项点不动
+                        .menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.circle)
+                        .accessibilityLabel("添加")
                     }
-                    // 菜单只能用系统的玻璃按钮：外面套 glassEffect 的话，展开后里面的选项点不动
-                    .menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.circle)
-                    .accessibilityLabel("添加")
 
-                    TextField(placeholder, text: $text, axis: .vertical)
-                        .lineLimit(1...7)
-                        .focused($focused)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .frame(minHeight: 46)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 23)).glassEffectID("field", in: glass)
+                    HStack(alignment: .bottom, spacing: 0) {
+                        TextField(placeholder, text: $text, axis: .vertical)
+                            .lineLimit(1...7)
+                            .focused($focused)
+                            .padding(.leading, 18).padding(.trailing, conversation.isGroup ? 0 : 18).padding(.vertical, 12)
+                            .frame(minHeight: 46)
+                        if conversation.isGroup {
+                            Button(action: startMention) { Image(systemName: "at").font(.title3.weight(.medium)).foregroundStyle(Theme.secondary).frame(width: 46, height: 46).contentShape(.rect) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("点名")
+                        }
+                    }
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 23)).glassEffectID("field", in: glass)
 
                     if canSend {
                         Button(action: send) { Image(systemName: "arrow.up").font(.title3.weight(.bold)).foregroundStyle(Theme.onSolid).frame(width: 46, height: 46).contentShape(.circle) }
@@ -85,6 +91,12 @@ struct Composer: View {
     private var suggestions: [Member] {
         guard let partial else { return [] }
         return conversation.members.filter { $0.id != store.me.id && (partial.isEmpty || $0.name.localizedCaseInsensitiveContains(partial)) }.sorted { $0.kind == .agent && $1.kind != .agent }
+    }
+
+    /// 点 @ 按钮：在末尾补一个 @，弹出可以点名的人。已经在选人了就不再补
+    private func startMention() {
+        if partial != "" { text += (text.isEmpty || text.last?.isWhitespace == true ? "" : " ") + "@" }
+        focused = true
     }
 
     private func mentions(_ people: [Member]) -> some View {

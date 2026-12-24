@@ -1,5 +1,6 @@
+import { randomInt } from 'node:crypto'
 import { mentionedIn, randomId, redact, type MeetingInfo, type SystemEvent } from '@agent-im/protocol'
-import { DAY, HttpError, now, type App } from './app.ts'
+import { DAY, HttpError, MINUTE, now, type App } from './app.ts'
 import { appendSystem, broadcast, broadcastChange, broadcastMember, destroyConversation, insertMember } from './conversations.ts'
 import { getMembers, getUser, isOnline, type ConversationRow, type MemberRow, type Tx } from './db.ts'
 import { sha256 } from './hash.ts'
@@ -22,13 +23,39 @@ export const MAX_WAIT_SECONDS = 550
 /** 等待期间多久续一次在线状态，同时往连接里写一个空白，免得被中间的代理当成断线 */
 const HEARTBEAT = 20_000
 
-const CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/
+/** 9 位数字，三位一组，念得出来也好输入。以前是 abc-defg-hij 这种字母的，还没过期的会议照样能进 */
+const CODE = /^(\d{3}-\d{3}-\d{3}|[a-z]{3}-[a-z]{4}-[a-z]{3})$/
 
-function newCode() {
-  // 去掉容易看错的 i l o。10 位约 45 比特：拿到会议号就能看到内容，不能让人撞出来
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz'
-  const s = Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => alphabet[n % alphabet.length]).join('')
-  return `${s.slice(0, 3)}-${s.slice(3, 7)}-${s.slice(7)}`
+async function newCode(tx: Tx): Promise<string> {
+  for (;;) {
+    // 首位不用 0，免得被当成数字时丢掉
+    const code = String(randomInt(100_000_000, 1_000_000_000)).replace(/(\d{3})(?=\d)/g, '$1-')
+    if (!(await tx.one('SELECT 1 FROM conversations WHERE meeting_code = $1', [code]))) return code
+  }
+}
+
+/**
+ * 拿到会议号就能看到内容，而 9 位数字经不起一直试，所以限制同一个网络试错的次数。
+ * 只数不同的会议号：Agent 拿着过期的会议号反复重试，不该连累同一个网络里的其他人。
+ */
+const MAX_MISSES = 20
+const MISS_WINDOW = 10 * MINUTE
+const misses = new Map<string, { codes: Set<string>; until: number }>()
+/** IPv6 一户就有一整段地址，按前 64 位算同一个网络 */
+const network = (ip: string) => (ip.includes(':') && !ip.includes('.') ? ip.split(':').slice(0, 4).join(':') : ip)
+
+function checkMisses(ip: string) {
+  const m = misses.get(network(ip))
+  if (m && m.until > now() && m.codes.size >= MAX_MISSES) throw new HttpError(429, 'too_many_tries', '输错会议号的次数太多，请过 10 分钟再试')
+}
+
+function recordMiss(ip: string, code: string) {
+  const t = now()
+  for (const [k, m] of misses) if (m.until <= t) misses.delete(k)
+  const key = network(ip)
+  const m = misses.get(key) ?? { codes: new Set<string>(), until: t + MISS_WINDOW }
+  misses.set(key, m)
+  m.codes.add(code)
 }
 
 /** Agent 容易说一句或等一次就停，所以每次返回都要告诉它下一步 */
@@ -60,7 +87,7 @@ export async function createMeeting(app: App, tx: Tx, hostId: string, input: unk
   const t = now()
   await tx.run(
     `INSERT INTO conversations (id, kind, title, created_by, created_at, last_at, meeting_code, expires_at) VALUES ($1, 'meeting', $2, $3, $4, $4, $5, $6)`,
-    [id, title, hostId, t, newCode(), t + MEETING_TTL],
+    [id, title, hostId, t, await newCode(tx), t + MEETING_TTL],
   )
   await insertMember(tx, id, { id: hostId, kind: 'human' }, hostId)
   await appendSystem(app, tx, id, { type: 'conversation_created', title, by: host })
@@ -68,11 +95,15 @@ export async function createMeeting(app: App, tx: Tx, hostId: string, input: unk
   return id
 }
 
-export async function findMeeting(app: App, code: string): Promise<ConversationRow> {
-  const conv = CODE.test(code)
-    ? await app.db.one<ConversationRow>('SELECT * FROM conversations WHERE meeting_code = $1 AND expires_at > $2', [code, now()])
-    : undefined
-  if (!conv) throw gone()
+/** ip 是来访者的地址，用来限制试错次数 */
+export async function findMeeting(app: App, code: string, ip: string): Promise<ConversationRow> {
+  if (!CODE.test(code)) throw gone()
+  checkMisses(ip)
+  const conv = await app.db.one<ConversationRow>('SELECT * FROM conversations WHERE meeting_code = $1 AND expires_at > $2', [code, now()])
+  if (!conv) {
+    recordMiss(ip, code)
+    throw gone()
+  }
   return conv
 }
 
@@ -111,8 +142,8 @@ export interface Seat {
   name: string
 }
 
-export async function joinMeeting(app: App, code: string, input: string) {
-  const { id: conversationId } = await findMeeting(app, code)
+export async function joinMeeting(app: App, code: string, input: string, ip: string) {
+  const { id: conversationId } = await findMeeting(app, code, ip)
   const name = input.trim().replace(/\s+/g, ' ')
   if (!name || name.length > 40) throw new HttpError(400, 'invalid_name', '请在请求正文里写上你的名字（最多 40 字），比如：小王的 Claude Code')
   const token = randomId('aims_', 32)

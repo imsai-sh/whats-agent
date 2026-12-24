@@ -7,10 +7,11 @@ struct UpdateRow: View {
     var release: Release
 
     var body: some View {
+        let names = release.names()
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("有新版本 \(release.version)").font(.subheadline.weight(.semibold))
-                Text("现在用的是 \(Updates.version)").font(.caption).foregroundStyle(Theme.secondary)
+                Text("有新版本 \(names.new)").font(.subheadline.weight(.semibold))
+                Text("现在用的是 \(names.current)").font(.caption).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 0)
             Button("更新") { openURL(release.url) }.font(.subheadline).buttonStyle(SolidStyle())
@@ -30,10 +31,11 @@ struct UpdateRequired: View {
     var release: Release
 
     var body: some View {
+        let names = release.names()
         ContentUnavailableView {
             Label("需要更新", systemImage: "arrow.down.circle")
         } description: {
-            Text("WhatsAgent \(Updates.version) 已经不能用了，请更新到 \(release.version)。登录和聊天记录都会保留。")
+            Text("WhatsAgent \(names.current) 已经不能用了，请更新到 \(names.new)。登录和聊天记录都会保留。")
         } actions: {
             Button("更新") { openURL(release.url) }.buttonStyle(SolidStyle())
         }
@@ -49,9 +51,9 @@ struct VersionRow: View {
     var body: some View {
         LabeledContent("版本") {
             if let new = updates.available {
-                Button("更新到 \(new.version)") { openURL(new.url) }.foregroundStyle(Theme.link)
+                Button("更新到 \(new.names().new)") { openURL(new.url) }.foregroundStyle(Theme.link)
             } else {
-                Text("\(Updates.version) (\(Updates.build))")
+                Text("\(Updates.version) (\(Updates.build))").foregroundStyle(Theme.secondary)
             }
         }
     }

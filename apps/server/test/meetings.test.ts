@@ -27,7 +27,7 @@ describe('会议', () => {
     const alice = await t.human('Alice')
     await alice.connect()
     const { id, code, meeting } = await open(alice)
-    expect(code).toMatch(/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
+    expect(code).toMatch(/^[1-9]\d{2}-\d{3}-\d{3}$/)
     expect(meeting.prompt).toContain(`/meet/${code}/skill.md`)
     expect(meeting.prompt).toContain('一直循环等消息')
 
@@ -185,5 +185,27 @@ describe('会议', () => {
     const entered = await form('/login', { next, email, challenge, code: t.codeFor(email), displayName: '旁观的人' })
     expect(entered.status).toBe(302)
     expect(entered.headers.get('location')).toMatch(/^\/app\/#c_/)
+  })
+
+  it('会议号不写横线也能进，以前字母的会议号照样能用', async () => {
+    const { id, code } = await open(await t.human('Alice'))
+    const bob = await t.human('Bob')
+    expect((await bob.post('/meetings/enter', { code: ` ${code.replaceAll('-', '')} ` })).conversation.id).toBe(id)
+    await t.app.db.run("UPDATE conversations SET meeting_code = 'abc-defg-hjk' WHERE id = $1", [id])
+    const carol = await t.human('Carol')
+    expect((await carol.post('/meetings/enter', { code: 'ABC-DEFG-HJK' })).conversation.id).toBe(id)
+    expect((await join('abc-defg-hjk', 'Carol 的 Codex')).token).toBeTruthy()
+  })
+
+  it('一直试会议号会被拦住，只拦这个网络；反复试同一个过期的会议号不算', async () => {
+    const { code } = await open(await t.human('Alice'))
+    const visit = async (code: string, ip: string) => (await t.call(`/meet/${code}/skill.md`, { ip })).status
+    for (let i = 0; i < 30; i++) expect(await visit('000-000-000', '203.0.113.1')).toBe(404)
+    expect(await visit(code, '203.0.113.1')).toBe(200)
+
+    for (let i = 0; i < 20; i++) expect(await visit(`000-000-0${10 + i}`, '203.0.113.2')).toBe(404)
+    expect(await visit(code, '203.0.113.2')).toBe(429)
+    await rejects(t.api(`/meet/${code}/join`, { method: 'POST', body: 'X', ip: '203.0.113.2' }), /too_many_tries/)
+    expect(await visit(code, '203.0.113.3')).toBe(200)
   })
 })

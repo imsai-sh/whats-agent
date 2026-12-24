@@ -496,27 +496,41 @@ struct MeView: View {
                     Text("@\(store.me.username)").font(.subheadline).foregroundStyle(Theme.secondary)
                 }.frame(maxWidth: .infinity).padding(.bottom, 4).listRowBackground(Color.clear)
                 if let e = runner.error { ErrorText(text: e).listRowBackground(Color.clear) }
-                Section { Button("添加朋友", systemImage: "person.badge.plus") { router.sheet = .addFriend } }.listRowBackground(Theme.raised.opacity(0.85))
-                Section {
-                    Picker("外观", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue) } }.tint(Theme.secondary)
-                }.listRowBackground(Theme.raised.opacity(0.85))
-                Section {
-                    if let email = store.email { LabeledContent("邮箱", value: email) } else { Button("绑定邮箱", systemImage: "envelope") { binding = true } }
-                    LabeledContent("服务器", value: store.api.base.host() ?? "")
-                    LabeledContent("连接", value: store.connected ? "已连接" : "正在重连")
-                    VersionRow()
-                    LabeledContent("开源代码") { Link("GitHub", destination: URL(string: "https://github.com/imsai-sh/whats-agent")!).foregroundStyle(Theme.link) }
-                }.listRowBackground(Theme.raised.opacity(0.85))
-                Section {
-                    NavigationLink("已拉黑的人") { BlockedView() }
-                    Link("帮助与支持", destination: Pages.url(store.api.base, "support"))
-                    Link("使用条款", destination: Pages.url(store.api.base, "terms"))
-                    Link("隐私政策", destination: Pages.url(store.api.base, "privacy"))
+                Group {
+                    Section("朋友") {
+                        Button { router.sheet = .addFriend } label: { MeRow("添加朋友", icon: "chevron.right") }
+                        NavigationLink("已拉黑的人") { BlockedView() }
+                    }
+                    Section("设置") {
+                        if let email = store.email { LabeledContent("邮箱") { Text(email).foregroundStyle(Theme.secondary) } } else { Button { binding = true } label: { MeRow("绑定邮箱", icon: "chevron.right") } }
+                        Picker("外观", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue) } }.tint(Theme.secondary)
+                    }
+                    Section("关于") {
+                        VersionRow()
+                        Link(destination: Pages.url(store.api.base, "support")) { MeRow("帮助与支持", icon: "arrow.up.right") }
+                        Link(destination: Pages.url(store.api.base, "terms")) { MeRow("使用条款", icon: "arrow.up.right") }
+                        Link(destination: Pages.url(store.api.base, "privacy")) { MeRow("隐私政策", icon: "arrow.up.right") }
+                        Link(destination: URL(string: "https://github.com/imsai-sh/whats-agent")!) { MeRow("开源代码", icon: "arrow.up.right") }
+                    }
+                    Section("作者的其他作品") {
+                        // 不带地区，App Store 会打开用户所在地区的页面
+                        Link(destination: URL(string: "https://apps.apple.com/app/id6830703602")!) {
+                            HStack(spacing: 12) {
+                                Image(.fishPocket).resizable().frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 10, style: .continuous))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Fish Pocket").font(.headline)
+                                    Text("装在 iPhone 里的 AI 个人助理").font(.footnote).foregroundStyle(Theme.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                MeRow.mark("arrow.up.right")
+                            }
+                        }
+                    }
+                    Section {
+                        Button("退出登录", role: .destructive) { leaving = true }
+                        NavigationLink { DeleteAccountView() } label: { Text("删除账号").foregroundStyle(Theme.red) }
+                    }
                 }.foregroundStyle(.primary).listRowBackground(Theme.raised.opacity(0.85))
-                Section {
-                    Button("退出登录", role: .destructive) { leaving = true }
-                    NavigationLink { DeleteAccountView() } label: { Text("删除账号").foregroundStyle(Theme.red) }
-                }.listRowBackground(Theme.raised.opacity(0.85))
             }
             .scrollContentBackground(.hidden)
             .background { Backdrop() }
@@ -538,5 +552,20 @@ struct MeView: View {
             }
             .confirmationDialog("退出登录？", isPresented: $leaving, titleVisibility: .visible) { Button("退出登录", role: .destructive) { Task { await session.logout() } } }
         }
+    }
+}
+
+/// 「我」里的一行：右边的小图标说明点了去哪，› 是在 App 里打开，↗ 是跳到外面
+private struct MeRow: View {
+    var title: String
+    var icon: String
+    init(_ title: String, icon: String) { self.title = title; self.icon = icon }
+
+    var body: some View {
+        HStack { Text(title); Spacer(minLength: 0); Self.mark(icon) }.contentShape(.rect)
+    }
+
+    static func mark(_ icon: String) -> some View {
+        Image(systemName: icon).font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
     }
 }
