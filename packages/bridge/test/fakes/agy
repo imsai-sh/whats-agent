@@ -43,6 +43,7 @@ const handlers = {
       say('m2', `了：${got.join(',')}`)
     } else if (text.includes('被拒绝就闭嘴')) await run('1', 'rm -rf /', { BypassSandbox: true })
     else if (text.includes('很久')) await new Promise((r) => (cancelled = r))
+    else if (text.includes('参数')) say('m1', process.argv.slice(2).join(' '))
     else say('m1', `会话 ${sessionId}`)
     return { stopReason: 'end_turn' }
   },

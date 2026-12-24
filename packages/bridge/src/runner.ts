@@ -93,8 +93,8 @@ export async function run(opts: RunnerOptions): Promise<void> {
 }
 
 const FLUSH_MS = 700
-/** 很快就能答完的不显示任务卡片 */
-const SHOW_AFTER_MS = 2500
+/** 一直没开口也没动手时，过这么久先显示任务卡片。多数 Agent 这时已经回过「收到」了，卡片排在它后面 */
+const SHOW_AFTER_MS = 10_000
 /** 文件加起来不超过这么大时，和回答放在同一条消息里 */
 const TOGETHER = 8 * 1024 * 1024
 const UPLOAD_TIMEOUT = 5 * 60_000
@@ -126,6 +126,8 @@ class Task implements Host {
   private dirty = false
   private flushing: Promise<void> | undefined
   private allowAll = false
+  /** 动手前先回的那一句，正在发或发完了 */
+  private greeting: Promise<unknown> | undefined
   private questions = 0
 
   constructor(opts: RunnerOptions, m: Incoming, room?: Room) {
@@ -156,6 +158,7 @@ class Task implements Host {
       else this.remember({ seen: m.seq, aside: false })
       clearTimeout(show)
       this.finished.abort()
+      await this.greeting
       await this.flushing
       const task = this.shown ? { key: this.key, steps: this.recentSteps } : undefined
       const chunks = text.trim().match(/[\s\S]{1,18000}/g) ?? [attached.length ? '' : '做完了。']
@@ -199,11 +202,14 @@ class Task implements Host {
     const cwd = this.guest ? join(bot.dir, GUESTS) : bot.dir
     await mkdir(cwd, { recursive: true })
     const session: Session | undefined = this.guest ? undefined : bot.sessions[this.m.conversation_id]
+    // 主人的事完全访问；替外人做的，主人同意的只是那一件，不能把整台电脑交出去
+    const full = !this.guest
     const answer = await engine.run(
       {
         prompt: await prompt(im, this.m, session, (name, data) => saveFile(files, name, data)),
-        instructions: instructions(bot.name, this.m, this.room, await this.opts.projects()),
+        instructions: instructions(bot.name, this.m, this.room, await this.opts.projects(), full),
         cwd,
+        full,
         ...(session?.id ? { sessionId: session.id } : {}),
         signal: this.abort.signal,
       },
@@ -280,6 +286,14 @@ class Task implements Host {
     if (!this.guest) this.remember({ id })
   }
 
+  /** 只发动手前的第一句，之后的看任务卡片 */
+  say(text: string) {
+    if (this.greeting || this.steps.size || !text.trim()) return
+    // 只是打个招呼，里面提到谁都不算在叫他
+    const message = { text: text.trim().replaceAll('@', '＠'), idempotency_key: `ack:${this.turnId}` }
+    this.greeting = this.send(message, []).catch((e) => this.opts.log(`没能先回一句：${e.message}`))
+  }
+
   step(step: TaskStep) {
     const prev = this.steps.get(step.id)
     this.steps.set(step.id, { ...prev, ...step })
@@ -346,6 +360,7 @@ class Task implements Host {
     this.shown = true
     this.dirty = true
     this.flushing ??= (async () => {
+      await this.greeting
       while (this.dirty && !over.aborted) {
         this.dirty = false
         await this.flush(this.abort.signal)

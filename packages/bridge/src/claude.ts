@@ -12,6 +12,9 @@ type Input = Record<string, any>
 /** Claude Code 自带的沙箱：命令只能写自己的文件夹，出了沙箱才来问主人。目前只在 Mac 上验证过，其他系统逐条问 */
 const SANDBOX = process.platform === 'darwin'
 
+/** 用 root 运行时，Claude Code 不接受完全访问，只能照旧逐项请主人批准 */
+const canFull = () => process.getuid?.() !== 0
+
 /** 用本机安装的 Claude Code 干活：沿用主人的登录、配置和权限规则 */
 export const claude: Engine = {
   command: 'claude',
@@ -32,6 +35,7 @@ async function run(turn: Turn, host: Host): Promise<string> {
   const attempt = async (sessionId?: string) => {
     const steps = new Map<string, { label: string; command?: string }>()
     let text = ''
+    let said = ''
     const messages = query({
       prompt: turn.prompt,
       options: {
@@ -41,12 +45,17 @@ async function run(turn: Turn, host: Host): Promise<string> {
         abortController: abort,
         settingSources: ['user', 'project', 'local'],
         systemPrompt: { type: 'preset', preset: 'claude_code', append: turn.instructions },
-        ...(SANDBOX ? { sandbox: { enabled: true, autoAllowBashIfSandboxed: true }, settingsDelivery: 'argv' as const } : {}),
-        // 自己文件夹里改文件直接放行，其他操作由 canUseTool 来问主人
-        permissionMode: 'acceptEdits',
+        // 完全访问时，只有提问、计划和主人自己设过要问的规则还会来问
         canUseTool: permission(host, turn.cwd, allowed),
-        // 主人平时在终端里放行过的规则，是他坐在电脑前时定的。从聊天里触发时，会改动系统的操作仍然要问一次
-        hooks: { PreToolUse: [{ hooks: [check(turn.cwd, allowed)] }] },
+        ...(turn.full && canFull()
+          ? { permissionMode: 'bypassPermissions' as const, allowDangerouslySkipPermissions: true }
+          : {
+              ...(SANDBOX ? { sandbox: { enabled: true, autoAllowBashIfSandboxed: true }, settingsDelivery: 'argv' as const } : {}),
+              // 自己文件夹里改文件直接放行，其他操作由 canUseTool 来问主人
+              permissionMode: 'acceptEdits' as const,
+              // 主人平时在终端里放行过的规则，是他坐在电脑前时定的。从聊天里触发时，会改动系统的操作仍然要问一次
+              hooks: { PreToolUse: [{ hooks: [check(turn.cwd, allowed)] }] },
+            }),
         stderr: (s) => (errors = (errors + s).slice(-2000)),
         ...(sessionId ? { resume: sessionId } : {}),
       },
@@ -56,7 +65,11 @@ async function run(turn: Turn, host: Host): Promise<string> {
       // 子任务里的步骤不单独显示，只显示子任务本身
       else if (m.type === 'assistant' && !m.parent_tool_use_id) {
         for (const block of m.message.content) {
+          if (block.type === 'text') said = block.text
           if (block.type !== 'tool_use') continue
+          // 后面还有动作，说明这句不是最后的回答
+          if (said) host.say?.(said)
+          said = ''
           const label = describe(block.name, block.input as Input, turn.cwd)
           if (!label) continue
           const command = (block.input as Input).command as string | undefined

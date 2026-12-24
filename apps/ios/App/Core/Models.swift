@@ -181,17 +181,17 @@ nonisolated struct Message: Codable, Hashable, Sendable, Identifiable {
 
     /**
      界面上的顺序：回答待在它那张任务卡片的位置，几个 Bot 同时干活时，谁先答完都不会挪动别人。
-     等的时候有人又说了话，就留在后面，免得回答出现在上面没人看到。
+     等的时候有人又说了话，或者它自己先回了句「收到」，就留在后面，免得回答出现在上面没人看到。
      */
     static func displayOrder(_ messages: [Message]) -> [Message] {
         let cards = Set(messages.filter { $0.card != nil }.map(\.seq))
-        let spoke = messages.filter { $0.senderKind == .human }.map(\.seq)
+        let spoke = messages.filter { $0.senderKind == .human || ($0.body != nil && $0.body?.task == nil) }
         var answered = Set<Int>()
         var inPlace: [Int: Message] = [:]
         for m in messages {
             guard let card = m.body?.task?.seq else { continue }
             answered.insert(card)
-            if cards.contains(card), !spoke.contains(where: { $0 > card && $0 < m.seq }) { inPlace[card] = m }
+            if cards.contains(card), !spoke.contains(where: { $0.seq > card && $0.seq < m.seq && ($0.senderKind == .human || $0.senderId == m.senderId) }) { inPlace[card] = m }
         }
         let moved = Set(inPlace.values.map(\.seq))
         return messages.compactMap { m in inPlace[m.seq] ?? (answered.contains(m.seq) || moved.contains(m.seq) ? nil : m) }

@@ -23,14 +23,16 @@ function acp(prompt: string, more: Partial<Turn> & { choice?: 'once' | 'deny' } 
   const asked: string[] = []
   const steps = new Map<string, string>()
   const sessions: string[] = []
+  const said: string[] = []
   const host: Host = {
     session: (id) => sessions.push(id),
+    say: (text) => said.push(text),
     step: (s) => steps.set(s.id, `${s.status} ${s.label}`),
     approve: async (title) => (asked.push(title), more.choice ?? 'once'),
     ask: async () => undefined,
   }
   const answer = antigravity.run({ prompt, instructions: '规则', cwd: root, signal: new AbortController().signal, ...more }, host)
-  return { answer, asked, steps, sessions }
+  return { answer, asked, steps, sessions, said }
 }
 
 it.runIf(process.platform === 'darwin')('ACP：沙箱里的命令、自己文件夹里的修改和克隆不问，其他的问；回答只取最后一段', async () => {
@@ -38,6 +40,16 @@ it.runIf(process.platform === 'darwin')('ACP：沙箱里的命令、自己文件
   expect(await r.answer).toBe('做完了：yes,yes,yes,yes,yes')
   expect(r.asked).toEqual(['允许运行 npm publish？', '允许修改 x/.git/hooks/pre-commit？'])
   expect([...r.steps.values()].slice(0, 2)).toEqual(['done 运行 npm test', 'done 运行 npm publish'])
+})
+
+it('ACP：完全访问时不进沙箱，什么都不问', async () => {
+  const r = acp('干活', { full: true, choice: 'deny' })
+  expect(await r.answer).toBe('做完了：yes,yes,yes,yes,yes')
+  expect(r.asked).toEqual([])
+  // 动手前说的先发出去，最后的回答不重复发
+  expect(r.said).toEqual(['我先看看。'])
+  expect(await acp('参数', { full: true }).answer).toBe('acp --dangerously-skip-permissions')
+  expect(await acp('参数').answer).toBe('acp --sandbox')
 })
 
 it('ACP：被拒绝后没再说话，也不会说成做完了', async () => {

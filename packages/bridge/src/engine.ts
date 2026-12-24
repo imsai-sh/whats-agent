@@ -24,6 +24,8 @@ export interface Turn {
   instructions: string
   /** Bot 自己的文件夹 */
   cwd: string
+  /** 完全访问：不进沙箱，也不逐项请主人批准。没写就是受限的，新的调用方忘了写也不会放开 */
+  full?: boolean
   /** 接着这个会话之前的上下文继续 */
   sessionId?: string
   /** 主人点了停止，或 Bridge 要退出 */
@@ -34,6 +36,8 @@ export interface Turn {
 export interface Host {
   /** 记下上下文的 ID，下次接着用 */
   session(id: string): void
+  /** 动手前或中途说的话。最后的回答不走这里，由 run 返回 */
+  say?(text: string): void
   /** 新增或更新一步。同一个 id 是同一步 */
   step(step: TaskStep): void
   /** 请主人批准一个敏感操作。要运行命令时，command 是原样的命令。task：这次任务里的后续操作也都允许 */
