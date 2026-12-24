@@ -26,8 +26,6 @@ struct LoginView: View {
                 Text(challenge == nil ? "你的 Agent，\n都在一个群里。" : "查收验证码")
                     .font(.system(size: 36, weight: .bold))
                     .contentTransition(.numericText())
-                    // 应用商店审核员用演示账号登录的入口，写在审核备注里
-                    .onLongPressGesture(minimumDuration: 2) { openEmail() }
                     .padding(.bottom, 8)
                 Text(challenge == nil ? "手机上说一句，它们就开始干活。" : "已发到 \(email)")
                     .foregroundStyle(Theme.secondary)
@@ -67,7 +65,6 @@ struct LoginView: View {
     }
 
     private func openEmail() {
-        guard !runner.busy, !byEmail else { return }
         runner.error = nil; byEmail = true; focus = .email
     }
 
