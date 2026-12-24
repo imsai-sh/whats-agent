@@ -8,7 +8,7 @@ import { machineName } from './host.ts'
 import { Rejected, Revoked, sleep, type Fetch } from './im.ts'
 import type { Bridge } from './index.ts'
 
-/** 没有桌面的机器（云服务器）：把现状报给 Agent IM，照主人在客户端里拨的开关接入、启用、停用 */
+/** 没有桌面的机器（云服务器）：把现状报给 WhatsAgent，照主人在客户端里拨的开关接入、启用、停用 */
 
 /** 这台机器在哪个站点上登记过 */
 export interface Joined {
@@ -46,7 +46,7 @@ async function call<T>(fetch: Fetch, { server, token }: Joined, path: string, bo
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   })
-  if (r.status === 401) throw new Revoked('这台服务器已经从 Agent IM 里移除')
+  if (r.status === 401) throw new Revoked('这台服务器已经从 WhatsAgent 里移除')
   const data = (await r.json().catch(() => ({}))) as { message?: string }
   if (!r.ok) throw r.status < 500 ? new Rejected(data.message ?? `HTTP ${r.status}`) : new Error(`服务器返回 HTTP ${r.status}`)
   return data as T
@@ -110,7 +110,7 @@ export class Machine {
         // 现状变了，自己打断的。攒一小会儿再报，免得一连串变化报很多次
         if (poll.signal.aborted) await sleep(200, signal)
         else {
-          log(`连不上 Agent IM，${wait / 1000} 秒后重试：${(e as Error).message}`)
+          log(`连不上 WhatsAgent，${wait / 1000} 秒后重试：${(e as Error).message}`)
           await sleep(wait, signal)
           wait = Math.min(wait * 2, 30_000)
         }

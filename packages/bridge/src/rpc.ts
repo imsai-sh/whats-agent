@@ -24,7 +24,7 @@ interface Message {
   error?: { code?: number; message: string }
 }
 
-export const CLIENT = { name: 'agent-im', title: 'Agent IM', version: '0.3.0' }
+export const CLIENT = { name: 'agent-im', title: 'WhatsAgent', version: '0.3.0' }
 
 export class RpcError extends Error {
   code?: number
@@ -63,7 +63,7 @@ export class Rpc {
       } catch {
         return // 有的程序会在标准输出里夹日志
       }
-      if (m.method && m.id !== undefined) this.answer(m.id, peer.request?.(m.method, m.params) ?? Promise.reject(new Error(`Agent IM 不支持 ${m.method}`)))
+      if (m.method && m.id !== undefined) this.answer(m.id, peer.request?.(m.method, m.params) ?? Promise.reject(new Error(`WhatsAgent 不支持 ${m.method}`)))
       else if (m.method) peer.notify?.(m.method, m.params)
       else {
         const waiter = this.pending.get(m.id as number)

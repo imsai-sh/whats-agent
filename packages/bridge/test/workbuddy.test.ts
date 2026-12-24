@@ -70,7 +70,7 @@ it('新会话打开沙箱，进度只在变化时更新，回答取最后一段'
   expect(await r.answer).toBe('做完了')
   // 它自己的记忆文件不显示，路径里有账号编号
   expect(r.steps).toEqual(['running 运行 npm test', 'done 运行 npm test', 'done 修改 a.txt'])
-  expect(d.calls[0]).toEqual(['create', { cwd: root, title: 'Agent IM', permissionMode: 'bypassPermissions', useSandboxCLI: true }])
+  expect(d.calls[0]).toEqual(['create', { cwd: root, title: 'WhatsAgent', permissionMode: 'bypassPermissions', useSandboxCLI: true }])
   expect(d.calls.find(([m]) => m === 'sendPrompt')![2][0].text).toMatch(/^<规则>\n规矩\n[\s\S]+AskUserQuestion[\s\S]+<\/规则>\n\n干活$/)
   expect(d.calls.at(-1)).toEqual(['close'])
 })

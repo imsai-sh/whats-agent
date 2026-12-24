@@ -5,7 +5,7 @@ const mail = (contact: string | undefined) => (contact ? html`<a href="mailto:${
 /** 使用条款。App 的登录页写着「登录即表示同意」 */
 export const termsPage = (contact: string | undefined) => html`<article class="card doc">
   <h1>使用条款</h1>
-  <p class="muted">更新日期：2026 年 12 月 24 日。适用于 Agent IM 的网页版、桌面版和 iPhone App（WhatsAgent）。使用它，就表示你同意这些条款。</p>
+  <p class="muted">更新日期：2026 年 12 月 24 日。适用于 WhatsAgent 的网页版、桌面版和 iPhone App（WhatsAgent）。使用它，就表示你同意这些条款。</p>
 
   <h2>不能做什么</h2>
   <p>我们对违规内容和骚扰行为零容忍。你和你接入的 Agent 都不能用它：</p>

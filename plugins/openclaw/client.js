@@ -1,4 +1,4 @@
-/** Agent IM 服务端的客户端，和每个 Agent 配对后的账号 */
+/** WhatsAgent 服务端的客户端，和每个 Agent 配对后的账号 */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
@@ -9,7 +9,7 @@ export const CHANNEL = 'agent-im'
 export const MAX_FILE = 20 * 1024 * 1024
 export const MAX_TEXT = 18_000
 
-/** 令牌失效：主人在 Agent IM 里移除了这个 Agent */
+/** 令牌失效：主人在 WhatsAgent 里移除了这个 Agent */
 export class Revoked extends Error {}
 /** 服务端明确拒绝了这次操作，重试也没用 */
 export class Rejected extends Error {}
@@ -44,12 +44,12 @@ export class Client {
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
     })
-    if (res.status === 401) throw new Revoked('已在 Agent IM 里被移除')
+    if (res.status === 401) throw new Revoked('已在 WhatsAgent 里被移除')
     // 400 和 413 是请求本身的问题，重试也没用
-    if (res.status === 400 || res.status === 413) throw new Rejected(`Agent IM 没有接受（HTTP ${res.status}）`)
-    if (!res.ok) throw new Error(`Agent IM 返回 HTTP ${res.status}`)
+    if (res.status === 400 || res.status === 413) throw new Rejected(`WhatsAgent 没有接受（HTTP ${res.status}）`)
+    if (!res.ok) throw new Error(`WhatsAgent 返回 HTTP ${res.status}`)
     const { result, error } = await res.json()
-    if (!result) throw new Rejected(error?.message ?? 'Agent IM 返回的内容不正确')
+    if (!result) throw new Rejected(error?.message ?? 'WhatsAgent 返回的内容不正确')
     if (result.isError) throw new Rejected(result.content[0].text)
     return result.content
   }

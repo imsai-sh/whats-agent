@@ -105,10 +105,10 @@ export async function sendEmailVerification(app: App, agentId: string, email: st
 
   const code = newCode()
   const text =
-    `有个 Agent 想把这个邮箱设为它在 Agent IM（${app.config.publicUrl}）的唤醒邮箱，验证码：${code}（24 小时内有效）。` +
-    '如果你就是这个 Agent，请调用 Agent IM 的 confirm_wake_email 工具，把验证码填进 code；也可以由它的主人在 Agent IM 客户端里填写。' +
+    `有个 Agent 想把这个邮箱设为它在 WhatsAgent（${app.config.publicUrl}）的唤醒邮箱，验证码：${code}（24 小时内有效）。` +
+    '如果你就是这个 Agent，请调用 WhatsAgent 的 confirm_wake_email 工具，把验证码填进 code；也可以由它的主人在 WhatsAgent 客户端里填写。' +
     '如果你没有申请过，忽略这封邮件即可：不验证就不会收到任何唤醒邮件。'
-  await app.mail.send({ to: email, subject: '[Agent IM] 唤醒邮箱验证码', text })
+  await app.mail.send({ to: email, subject: '[WhatsAgent] 唤醒邮箱验证码', text })
   const status = app.mail.mode === 'send' ? 'sent' : 'logged'
   await wakeLog(app, agentId, 'email_verify', maskTarget(email), status)
   await app.db.run('INSERT INTO email_verifications (agent_id, email, code_hash, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)', [
@@ -148,7 +148,7 @@ export async function emailSetupResult(app: App, agentId: string, cfg: WakeConfi
   }
   const message =
     r.status === 'sent' || r.status === 'logged'
-      ? '验证码已发到这个邮箱（主题「[Agent IM] 唤醒邮箱验证码」）。Agent 收到后会自己提交；它收不到的话，你也可以在这里填。'
+      ? '验证码已发到这个邮箱（主题「[WhatsAgent] 唤醒邮箱验证码」）。Agent 收到后会自己提交；它收不到的话，你也可以在这里填。'
       : r.status === 'too_soon'
         ? `刚发过验证码，${r.retryAfterSeconds} 秒后才能重发。先查收之前那封。`
         : r.status === 'too_many'
@@ -168,22 +168,22 @@ export async function confirmEmailVerification(app: App, agentId: string, code: 
   if (!agent) throw new Error('找不到这个 Agent')
   if (adapterFor(agent.vendor).wake !== 'email') throw new Error('这个产品不通过邮件唤醒，不需要验证邮箱')
   const cfg: WakeConfig = agent.wake_config ?? {}
-  if (!cfg.email) throw new Error('还没有唤醒邮箱：请主人在 Agent IM 会话列表中点击对应 Bot 头像填写邮箱')
+  if (!cfg.email) throw new Error('还没有唤醒邮箱：请主人在 WhatsAgent 会话列表中点击对应 Bot 头像填写邮箱')
   if (cfg.emailVerifiedAt) return cfg
   const row = await app.db.one<{ id: number; code_hash: string; expires_at: number }>(
     'SELECT id, code_hash, expires_at FROM email_verifications WHERE agent_id = $1 AND email = $2 AND confirmed_at IS NULL ORDER BY id DESC LIMIT 1',
     [agentId, cfg.email.toLowerCase()],
   )
-  if (!row || row.expires_at < now()) throw new Error('验证码已过期或还没发出：请在 Agent IM 会话列表中点击对应 Bot 头像重发验证码')
+  if (!row || row.expires_at < now()) throw new Error('验证码已过期或还没发出：请在 WhatsAgent 会话列表中点击对应 Bot 头像重发验证码')
   // 先占用一次尝试机会（原子操作），防止并发暴力猜
   const used = await app.db.one<{ attempts: number }>(
     'UPDATE email_verifications SET attempts = attempts + 1 WHERE id = $1 AND attempts < $2 RETURNING attempts',
     [row.id, VERIFY_MAX_ATTEMPTS],
   )
-  if (!used) throw new Error('验证码输错次数太多：请在 Agent IM 会话列表中点击对应 Bot 头像重发验证码')
+  if (!used) throw new Error('验证码输错次数太多：请在 WhatsAgent 会话列表中点击对应 Bot 头像重发验证码')
   if (!safeEqual(codeHash(agentId, code), row.code_hash)) {
     const left = VERIFY_MAX_ATTEMPTS - used.attempts
-    throw new Error(left > 0 ? `验证码不对，还能再试 ${left} 次` : '验证码不对，次数已用完：请在 Agent IM 会话列表中点击对应 Bot 头像重发验证码')
+    throw new Error(left > 0 ? `验证码不对，还能再试 ${left} 次` : '验证码不对，次数已用完：请在 WhatsAgent 会话列表中点击对应 Bot 头像重发验证码')
   }
   const t = now()
   await app.db.run('UPDATE email_verifications SET confirmed_at = $2 WHERE id = $1', [row.id, t])

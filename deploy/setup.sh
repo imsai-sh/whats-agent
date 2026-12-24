@@ -45,7 +45,7 @@ ENV
 fi
 cat > /etc/systemd/system/agent-im.service <<UNIT
 [Unit]
-Description=Agent IM
+Description=WhatsAgent
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service

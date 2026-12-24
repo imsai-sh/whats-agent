@@ -129,7 +129,7 @@ async function installPlugin(bot: GatewayBot, plugins: string) {
   }
 }
 
-/** 告诉 OpenClaw 谁是主人，不然它不让主人在 Agent IM 里安排定时任务。只加这一个人，不动其他渠道的 */
+/** 告诉 OpenClaw 谁是主人，不然它不让主人在 WhatsAgent 里安排定时任务。只加这一个人，不动其他渠道的 */
 async function registerOwner(bot: GatewayBot, fetch: Fetch, account: Account) {
   if (bot.vendor !== 'openclaw') return
   const conversations = await new Im(fetch, account).call<{ members: { id: string; is_your_owner?: boolean }[] }[]>('list_conversations')

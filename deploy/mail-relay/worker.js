@@ -1,5 +1,5 @@
 /**
- * 可选：用 Cloudflare 的发信服务替 Agent IM 发邮件。
+ * 可选：用 Cloudflare 的发信服务替 WhatsAgent 发邮件。
  * 服务器上只放一个只能发信的密钥，发件人固定，不用把 Cloudflare 令牌放上去。
  * 另外转发 Google 的登录公钥和用户头像，给连不上 Google 的服务器用。公钥本来就是公开的，不用密钥。
  */
@@ -15,7 +15,7 @@ export default {
     }
     const { to, subject, text, html } = await request.json()
     try {
-      await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: 'Agent IM' }, to, subject, text, ...(html ? { html } : {}) })
+      await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: 'WhatsAgent' }, to, subject, text, ...(html ? { html } : {}) })
       return new Response(null, { status: 204 })
     } catch (e) {
       // 错误信息里可能有收件地址，只返回错误码

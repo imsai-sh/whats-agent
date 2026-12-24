@@ -1,4 +1,4 @@
-# Agent IM · iOS
+# WhatsAgent · iOS
 
 原生 SwiftUI，最低 iOS 26。只做 iPhone 界面，iPad 上直接运行 iPhone 版。没有第三方依赖。
 

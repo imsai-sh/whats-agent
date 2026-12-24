@@ -19,7 +19,7 @@ function tool(name, description, properties, required, run) {
   }
 }
 
-/** current：正在 Agent IM 的哪个会话里，不在就是空 */
+/** current：正在 WhatsAgent 的哪个会话里，不在就是空 */
 export function tools({ im, current, workspace }) {
   const conversation = { type: 'string', description: '会话 ID，从 agent_im_list 里查' }
 
@@ -36,9 +36,9 @@ export function tools({ im, current, workspace }) {
   }
 
   return [
-    tool('agent_im_send', '主动在 Agent IM 里发一条消息，比如到别的会话说一声，或在定时任务里通知主人。回复当前会话不要用它，直接写回答。', {
+    tool('agent_im_send', '主动在 WhatsAgent 里发一条消息，比如到别的会话说一声，或在定时任务里通知主人。回复当前会话不要用它，直接写回答。', {
       text: { type: 'string' },
-      conversation_id: { ...conversation, description: '发到哪个会话。不填就是当前会话；不在 Agent IM 里时是和主人的私聊' },
+      conversation_id: { ...conversation, description: '发到哪个会话。不填就是当前会话；不在 WhatsAgent 里时是和主人的私聊' },
       mentions: { type: 'array', items: { type: 'string' }, description: '点名的成员名字或 ID' },
       files: { type: 'array', items: { type: 'string' }, description: '要一起发的本机文件路径' },
     }, ['text'], async ({ text, conversation_id, mentions = [], files = [] }) =>
@@ -46,11 +46,11 @@ export function tools({ im, current, workspace }) {
         conversation_id: conversation_id || current || (await ownerChat()),
         text, mentions, attachments: await Promise.all(files.map(load)), idempotency_key: randomUUID(),
       })),
-    // 在 Agent IM 里只能看当前会话：群里的人不能借它看到别处的聊天
-    tool('agent_im_history', '查看 Agent IM 会话之前的聊天记录。在 Agent IM 里只能看当前会话。', {
+    // 在 WhatsAgent 里只能看当前会话：群里的人不能借它看到别处的聊天
+    tool('agent_im_history', '查看 WhatsAgent 会话之前的聊天记录。在 WhatsAgent 里只能看当前会话。', {
       conversation_id: conversation, before_seq: { type: 'integer', description: '看这条之前的' }, limit: { type: 'integer' },
     }, [], async ({ conversation_id, before_seq, limit = 20 }) =>
       im.call('get_history', { conversation_id: current || conversation_id || (await ownerChat()), limit: Math.min(limit, 50), ...(before_seq ? { before_seq } : {}) })),
-    tool('agent_im_list', '列出你在 Agent IM 的所有会话和成员', {}, [], () => im.call('list_conversations')),
+    tool('agent_im_list', '列出你在 WhatsAgent 的所有会话和成员', {}, [], () => im.call('list_conversations')),
   ]
 }

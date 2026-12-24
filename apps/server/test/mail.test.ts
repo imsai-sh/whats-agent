@@ -26,7 +26,7 @@ const mail = { to: 'a@example.com', subject: '标题', text: '正文' }
 
 it('密钥正确才发，发件人由 Worker 决定', async () => {
   await mailer('k/ey+1').send(mail)
-  expect(sent).toEqual([{ from: { email: 'wake@example.com', name: 'Agent IM' }, ...mail }])
+  expect(sent).toEqual([{ from: { email: 'wake@example.com', name: 'WhatsAgent' }, ...mail }])
   await expect(mailer('wrong').send(mail)).rejects.toMatchObject({ code: '401 unauthorized' })
   await expect(mailer('k/ey+1').send({ ...mail, to: 'bad@example.com' })).rejects.toMatchObject({ code: '502 E_REJECTED' })
   expect(sent).toHaveLength(1)

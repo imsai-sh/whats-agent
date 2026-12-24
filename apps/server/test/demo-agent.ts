@@ -1,5 +1,5 @@
 /**
- * 演示 Agent：模拟一个 Personal Agent 接入 Agent IM，并按 Skill 里的规范收发消息。
+ * 演示 Agent：模拟一个 Personal Agent 接入 WhatsAgent，并按 Skill 里的规范收发消息。
  * 用于本地演示和手工测试界面。
  *
  *   node test/demo-agent.ts <接入码> [--base http://localhost:8787] [--webhook-port 8801] [--token-file 路径]

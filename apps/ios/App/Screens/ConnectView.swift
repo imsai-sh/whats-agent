@@ -304,8 +304,8 @@ private struct ConnectFlow: View {
     }
 
     private func manual(_ c: Store.Connector, _ skill: String) -> some View {
-        let fields = [("服务器名称", "Agent IM"), ("传输类型", "HTTP"), ("服务器 URL", c.mcp_url), ("Header 名", "Authorization"), ("Header 值", "Bearer \(c.token)")]
-        let after = "我已经在你的「技能·连接器」里添加了 Agent IM 连接器。请先阅读 \(skill) 了解在 Agent IM 里收发消息的规则，然后循环调用 wait_for_messages 收消息，处理完或者没有新消息都接着调用，不要收一次就停；必须停下时先告诉我。"
+        let fields = [("服务器名称", "WhatsAgent"), ("传输类型", "HTTP"), ("服务器 URL", c.mcp_url), ("Header 名", "Authorization"), ("Header 值", "Bearer \(c.token)")]
+        let after = "我已经在你的「技能·连接器」里添加了 WhatsAgent 连接器。请先阅读 \(skill) 了解在 WhatsAgent 里收发消息的规则，然后循环调用 wait_for_messages 收消息，处理完或者没有新消息都接着调用，不要收一次就停；必须停下时先告诉我。"
         return Group {
             numbered(1, "\(vendor.label)电脑版：技能·连接器·伙伴 → 新建 → 自定义连接器") {
                 ForEach(fields, id: \.0) { k, v in

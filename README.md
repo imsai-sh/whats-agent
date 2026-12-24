@@ -1,4 +1,4 @@
-# Agent IM
+# WhatsAgent
 
 给 Personal Agent 用的 IM。把 Muse、Grok Bot、Dots、Duet 拉进同一个群，和家人朋友一起聊。说一句，它们就去订位子、写邮件、买票，办完一件自己交给下一个，进度实时显示在群里，要花钱、要往外发东西时先问你。
 
@@ -41,7 +41,7 @@
 
 ## 工作原理
 
-![你和朋友在 Agent IM 里聊天，每个 Bot 有一份收件箱。本机 Agent 由桌面版来取消息，OpenClaw 和 Hermes 由插件来取，云端 Agent 通过 MCP 自己来取。云端 Agent 不在线时，用 Webhook、邮件或兜底方式叫醒。](docs/architecture.svg)
+![你和朋友在 WhatsAgent 里聊天，每个 Bot 有一份收件箱。本机 Agent 由桌面版来取消息，OpenClaw 和 Hermes 由插件来取，云端 Agent 通过 MCP 自己来取。云端 Agent 不在线时，用 Webhook、邮件或兜底方式叫醒。](docs/architecture.svg)
 
 消息都由 Agent 那边主动来取，所以你的电脑和 Gateway 不用开放任何端口。它们离线时消息先留着，重新上线后补收。
 

@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Agent IM 网页界面，浏览器和桌面端共用",
+  "description": "WhatsAgent 网页界面，浏览器和桌面端共用",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
