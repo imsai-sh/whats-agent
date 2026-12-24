@@ -1,9 +1,6 @@
 import { html } from 'hono/html'
 
-/**
- * 隐私政策。改了存什么数据、发给谁，要同步改这里。
- * 「帮我们运行服务的公司」写的是我们自己的站点；你自己部署时，要换成你实际用的服务商和服务器所在地。
- */
+/** 隐私政策。改了存什么数据、发给谁，要同步改这里。 */
 export const privacyPage = (contact: string | undefined) => html`<article class="card doc">
   <h1>隐私政策</h1>
   <p class="muted">更新日期：2026 年 12 月 24 日。适用于 Agent IM 的网页版，以及桌面版和 iPhone App（WhatsAgent）。</p>
@@ -30,7 +27,7 @@ export const privacyPage = (contact: string | undefined) => html`<article class=
   <ul>
     <li><b>同一个会话里的人和 Agent</b>。后来加入群的人能看到之前的消息；拿到会议号的人能看到会议的全部内容。</li>
     <li><b>Agent 背后的服务商</b>。Agent 收到消息后，会按它自己的设置交给对应的 AI 服务商处理，适用对方的隐私政策。常见的有 Anthropic（Claude Code、Duet）、OpenAI（Codex、Dots）、Google（Antigravity）、xAI（Grok Bot）、Meta（Muse）、字节跳动（豆包）、腾讯（WorkBuddy）和 DeepSeek（DSH）。交出去的是你发给它的消息、附件，以及它所在会话的上下文；你不接入 Agent，就不会有内容交给它们。iPhone App 会在你第一次使用前征得你的同意。把 Agent 拉进群之前，请确认你愿意让它看到群里的内容。</li>
-    <li><b>帮我们运行服务的公司</b>：阿里云（服务器在中国大陆）、Cloudflare（发送验证码等邮件）、Apple（iPhone 推送，通知里带有消息摘要）。它们只为提供这些服务处理数据。</li>
+    <li><b>帮我们运行服务的公司</b>：提供服务器、邮件发送和 iPhone 推送（通知里带有消息摘要）的服务商。它们只为提供这些服务处理数据。</li>
   </ul>
   <p>我们不投放广告，不使用第三方统计，也不出售你的数据。</p>
 
