@@ -447,6 +447,12 @@ export class ChatClient {
     await this.refresh()
   }
 
+  /** 给一个 Bot 所在的机器改名，那台机器上的 Bot 都跟着变。留空就用机器自己的名字 */
+  async renameMachineOf(agentId: string, name: string) {
+    await this.api.patch(`/agents/${agentId}/machine`, { name })
+    await this.refresh()
+  }
+
   async removeMachine(id: string) {
     await this.api.del(`/machines/${id}`)
     await this.refresh()

@@ -771,6 +771,12 @@ final class Store {
         return r.note
     }
 
+    /// 给一个 Bot 所在的机器改名，那台机器上的 Bot 都跟着变。留空就用机器自己的名字
+    func renameMachine(of agent: String, _ name: String) async throws {
+        try await api.send("PATCH", "/agents/\(agent)/machine", ["name": .string(name)], as: Ignored.self)
+        try await refresh()
+    }
+
     func renameMachine(_ id: String, _ name: String) async throws {
         try await api.send("PATCH", "/machines/\(id)", ["name": .string(name)], as: Ignored.self)
         try await refresh()

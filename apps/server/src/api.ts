@@ -37,6 +37,7 @@ import { sha256 } from './hash.ts'
 import { inboxKey } from './inbox.ts'
 import { acceptInvite, createInvite } from './invites.ts'
 import { createMeeting, endMeeting, enterMeeting, findMeeting, joinMeeting, listenMeeting, MAX_WAIT_SECONDS, seatFromToken, speak } from './meetings.ts'
+import { hostName, renameHost } from './hosts.ts'
 import { joinMachine, listMachines, machineCommand, machineFromToken, operate, removeMachine, renameMachine, syncMachine } from './machines.ts'
 import { append, history, markRead, openCardsBefore } from './messages.ts'
 import { registerDevice } from './push.ts'
@@ -304,7 +305,7 @@ export function createApi(app: App) {
   // ---------- 我的 Agent ----------
 
   api.get('/agents', async (c) => {
-    const agents = await db.query<AgentRow & Record<string, unknown>>('SELECT * FROM agents WHERE owner_id = $1 AND revoked_at IS NULL ORDER BY created_at', [
+    const agents = await db.query<AgentRow & { machine: string | null }>(`SELECT a.*, ${hostName('a')} AS machine FROM agents a WHERE owner_id = $1 AND revoked_at IS NULL ORDER BY created_at`, [
       c.var.user.id,
     ])
     const desktopWake = await channelInfo(app, c.var.user.id)
@@ -335,6 +336,13 @@ export function createApi(app: App) {
     const [me, id] = [c.var.user.id, c.req.param('id')]
     if (b.access === undefined || b.name !== undefined) await renameAgent(app, me, id, b.name)
     if (b.access !== undefined) await setAccess(app, me, id, b.access, b.blocked ? { conversationId: String(b.blocked.conversationId), seq: seqOf(b.blocked.seq) } : undefined)
+    return c.json({ ok: true })
+  })
+
+  /** 给它所在的机器起名字，那台机器上的 Bot 都跟着变 */
+  api.patch('/agents/:id/machine', async (c) => {
+    const agent = await ownAgent(app, c.var.user.id, c.req.param('id'))
+    await renameHost(app, c.var.user.id, agent.host, (await body(c)).name)
     return c.json({ ok: true })
   })
 

@@ -111,8 +111,8 @@ export async function bindAgent(app: App, tx: Tx, pairing: PairingRow, token?: s
   // Orca 等主人保存唤醒地址，Muse 等邮箱验证。配对只创建身份。
   const active = pairing.vendor !== 'orca' && wakeKind(pairing.vendor) !== 'email'
   const agent = (await tx.one<AgentRow>(
-    `INSERT INTO agents (id, owner_id, vendor, name, token_hash, wake_config, wake_secret, created_at, activated_at, access, fallback, machine_id, machine)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, (SELECT name FROM machines WHERE id = $12)) RETURNING *`,
+    `INSERT INTO agents (id, owner_id, vendor, name, token_hash, wake_config, wake_secret, created_at, activated_at, access, fallback, machine_id, host)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, (SELECT host FROM machines WHERE id = $12)) RETURNING *`,
     [
       randomId('a_', 12), pairing.owner_id, pairing.vendor, name, token ? sha256(token) : null,
       pairing.wake_email ? json({ email: pairing.wake_email }) : null, randomId('whsec_', 24), now(), active ? now() : null, pairing.access, pairing.fallback, pairing.machine_id,
@@ -127,22 +127,6 @@ export async function bindAgent(app: App, tx: Tx, pairing: PairingRow, token?: s
     if (pairing.wake_email) sendEmailVerification(app, agent.id, pairing.wake_email).catch((e) => console.error('验证邮件发送失败', agent.id, e.message))
   })
   return agent
-}
-
-/** 它所在的机器每次连过来都会报自己叫什么（编码过的请求头），变了才存。告诉主人的客户端，不进群成员资料 */
-export async function noteMachine(app: App, agent: AgentRow, header: string | undefined) {
-  // 从服务器接进来的，用主人给那台服务器起的名字
-  if (agent.machine_id) return
-  let name = ''
-  try {
-    name = cleanName(decodeURIComponent(header ?? '').replace(/\p{Cc}/gu, ''))
-  } catch {
-    // 编码不对就当没报
-  }
-  if (!name || name === agent.machine) return
-  if (await app.db.run('UPDATE agents SET machine = $2 WHERE id = $1 AND machine IS DISTINCT FROM $2', [agent.id, name])) {
-    app.live.push([agent.owner_id], { type: 'agents_changed' })
-  }
 }
 
 /** 接入完成：建立和主人的私聊。已经完成过就什么也不做 */

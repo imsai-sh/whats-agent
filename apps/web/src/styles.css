@@ -77,6 +77,7 @@ input, textarea, .bubble, .card-msg, .delivery, .my-handle, .profile dd, .hook-o
 .block { display: block; }
 .hint { color: var(--muted); margin: 0 0 12px; line-height: 1.6; }
 .hint b { color: var(--fg); }
+.hint .link { margin-left: 4px; color: var(--link); }
 .hint.small { font-size: 12.5px; margin-top: 10px; }
 .hint.center { text-align: center; }
 .hint.warn, .todo { color: var(--warn); }

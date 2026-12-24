@@ -89,10 +89,10 @@ export function MachineSettings({ client, machine, onClose }: { client: ChatClie
   return (
     <Modal title="服务器" onClose={onClose}>
       <form className="rename" onSubmit={(e) => { e.preventDefault(); void run(async () => { await client.renameMachine(machine.id, name); onClose() }) }}>
-        <input className="input" aria-label="名字" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn" disabled={busy || !name.trim() || name.trim() === machine.name}>保存</button>
+        <input className="input" aria-label="名字" placeholder="留空就用机器自己的名字" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn" disabled={busy || name.trim() === machine.name}>保存</button>
       </form>
-      <p className="hint small">{machine.online ? '在线。' : '离线。开机并连上网后会自动恢复，期间的消息都留着。'}名字只有你看得到。</p>
+      <p className="hint small">{machine.online ? '在线。' : '离线。开机并连上网后会自动恢复，期间的消息都留着。'}名字只有你看得到，留空就用机器自己的名字。</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions"><button className="btn ghost danger" disabled={busy} onClick={() => void remove()}>移除服务器</button></div>
     </Modal>

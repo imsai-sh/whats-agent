@@ -6,6 +6,7 @@ import { createPairing, shortCode } from './agents.ts'
 import { HttpError, MINUTE, now, type App } from './app.ts'
 import { closeCards } from './cards.ts'
 import { isOnline, json } from './db.ts'
+import { hostName, readHost, renameHost, saveHost } from './hosts.ts'
 import { sha256 } from './hash.ts'
 
 /**
@@ -23,6 +24,8 @@ const WORK_LIMIT = 6 * MINUTE
 interface MachineRow {
   id: string
   owner_id: string
+  /** 见 hosts.ts */
+  host: string
   name: string
   report: MachineReport
   last_poll_at: number
@@ -33,6 +36,8 @@ interface Pending {
   taken: () => void
   finish: (result: MachineResult) => void
 }
+
+const SELECT = `SELECT m.*, ${hostName('m')} AS name FROM machines m`
 
 const key = (id: string) => `machine:${id}`
 const queues = new WeakMap<App, Map<string, Pending[]>>()
@@ -58,7 +63,7 @@ export async function machineCommand(app: App, ownerId: string): Promise<{ comma
 }
 
 export async function listMachines(app: App, ownerId: string): Promise<MachineInfo[]> {
-  const rows = await app.db.query<MachineRow & Record<string, unknown>>('SELECT * FROM machines WHERE owner_id = $1 ORDER BY created_at', [ownerId])
+  const rows = await app.db.query<MachineRow & Record<string, unknown>>(`${SELECT} WHERE owner_id = $1 ORDER BY created_at`, [ownerId])
   return rows.map((m) => ({ ...m.report, id: m.id, name: m.name, online: connected(app, m) }))
 }
 
@@ -66,20 +71,13 @@ export async function listMachines(app: App, ownerId: string): Promise<MachineIn
 const connected = (app: App, m: MachineRow) => isOnline(app.live.waiting(key(m.id)) || queueOf(app, m.id).length > 0, m.last_poll_at)
 
 async function ownMachine(app: App, ownerId: string, id: string): Promise<MachineRow> {
-  const m = await app.db.one<MachineRow & Record<string, unknown>>('SELECT * FROM machines WHERE id = $1 AND owner_id = $2', [id, ownerId])
+  const m = await app.db.one<MachineRow & Record<string, unknown>>(`${SELECT} WHERE id = $1 AND owner_id = $2`, [id, ownerId])
   if (!m) throw new HttpError(404, 'not_found', '找不到这台服务器')
   return m
 }
 
 export async function renameMachine(app: App, ownerId: string, id: string, input: unknown) {
-  const name = cleanName(input)
-  if (!name) throw new HttpError(400, 'invalid_name', '请填写服务器的名字')
-  await ownMachine(app, ownerId, id)
-  await app.db.tx(async (tx) => {
-    await tx.run('UPDATE machines SET name = $2 WHERE id = $1', [id, name])
-    await tx.run('UPDATE agents SET machine = $2 WHERE machine_id = $1', [id, name])
-    tx.after(() => changed(app, ownerId))
-  })
+  await renameHost(app, ownerId, (await ownMachine(app, ownerId, id)).host, input)
 }
 
 /** 移除服务器：它和从它接进来的 Bot 的令牌都作废。Bot 的身份和聊天记录留着 */
@@ -143,23 +141,24 @@ function dispatch(app: App, id: string, job: MachineJob): Promise<MachineResult>
 /** 用安装命令里的一次性码换令牌 */
 export async function joinMachine(app: App, input: Record<string, unknown>): Promise<{ token: string; name: string }> {
   const token = randomId('mc_', 32)
-  const name = cleanName(input.name) || 'Linux'
+  const host = readHost(input.device, input.name) ?? { key: 'Linux', name: 'Linux' }
   await app.db.tx(async (tx) => {
     const code = await tx.one<{ owner_id: string }>('DELETE FROM machine_codes WHERE code_hash = $1 AND expires_at > $2 RETURNING owner_id', [
       sha256(String(input.code ?? '').trim().toUpperCase()), now(),
     ])
     if (!code) throw new HttpError(400, 'invalid_code', '安装命令已失效，请在 WhatsAgent 里重新复制一条')
-    await tx.run('INSERT INTO machines (id, owner_id, name, token_hash, report, last_poll_at, created_at) VALUES ($1, $2, $3, $4, $5, 0, $6)', [
-      randomId('mc_', 12), code.owner_id, name, sha256(token), json({ found: [], bots: [] }), now(),
+    await saveHost(tx, code.owner_id, host, true)
+    await tx.run('INSERT INTO machines (id, owner_id, host, token_hash, report, last_poll_at, created_at) VALUES ($1, $2, $3, $4, $5, 0, $6)', [
+      randomId('mc_', 12), code.owner_id, host.key, sha256(token), json({ found: [], bots: [] }), now(),
     ])
     tx.after(() => changed(app, code.owner_id))
   })
-  return { token, name }
+  return { token, name: host.name }
 }
 
 export async function machineFromToken(app: App, header: string | undefined): Promise<MachineRow> {
   const token = header?.replace(/^Bearer /, '') ?? ''
-  const m = token && (await app.db.one<MachineRow & Record<string, unknown>>('SELECT * FROM machines WHERE token_hash = $1', [sha256(token)]))
+  const m = token && (await app.db.one<MachineRow & Record<string, unknown>>(`${SELECT} WHERE token_hash = $1`, [sha256(token)]))
   if (!m) throw new HttpError(401, 'unauthorized', '这台服务器已经从 WhatsAgent 里移除')
   return m
 }
@@ -167,6 +166,7 @@ export async function machineFromToken(app: App, header: string | undefined): Pr
 /** 报上现状，顺便交上件事的结果，然后等着领下一件。version 和自己的不一样，说明程序该更新了 */
 export async function syncMachine(app: App, m: MachineRow, input: Record<string, any>, signal: AbortSignal): Promise<{ job?: MachineJob; version?: string }> {
   const queue = queueOf(app, m.id)
+  await noteHost(app, m, input)
   const listener = app.live.listen(key(m.id))
   try {
     const report = json(readReport(input))
@@ -191,6 +191,27 @@ export async function syncMachine(app: App, m: MachineRow, input: Record<string,
   } finally {
     listener.close()
   }
+}
+
+/** 名字以机器上的程序报的为准。换了标识（改过主机名）还是这台，主人起的名字带过去 */
+async function noteHost(app: App, m: MachineRow, input: Record<string, unknown>) {
+  const host = readHost(input.device, input.name)
+  if (!host) return
+  const moved = host.key !== m.host
+  const renamed = await app.db.tx(async (tx) => {
+    const saved = await saveHost(tx, m.owner_id, host, true)
+    if (moved) {
+      await tx.run(
+        `UPDATE hosts h SET custom_name = old.custom_name FROM hosts old
+          WHERE h.owner_id = $1 AND h.key = $2 AND h.custom_name IS NULL AND old.owner_id = $1 AND old.key = $3`,
+        [m.owner_id, host.key, m.host],
+      )
+      await tx.run('UPDATE machines SET host = $2 WHERE id = $1', [m.id, host.key])
+      await tx.run('UPDATE agents SET host = $2 WHERE machine_id = $1', [m.id, host.key])
+    }
+    return saved
+  })
+  if (moved || renamed) changed(app, m.owner_id)
 }
 
 const readResult = (r: Record<string, unknown>): MachineResult => ({

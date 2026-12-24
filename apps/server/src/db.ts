@@ -125,7 +125,8 @@ export interface AgentRow {
   last_poll_at: number
   waking_until: number
   access: Access | null
-  machine: string | null
+  /** 它在哪台机器上，见 hosts.ts */
+  host: string | null
   machine_id: string | null
   fallback: boolean
   wake_prompt: string | null

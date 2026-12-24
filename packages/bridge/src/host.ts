@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { promisify } from 'node:util'
 
@@ -22,3 +24,21 @@ export const machineName = () =>
     .catch(() => '')
     // 阿里云默认的主机名是一串乱码，如 iZbp1abcZ，认不出是哪台
     .then((name) => name || hostname().split('.')[0]!.replace(/^iZ\w+Z$/, '阿里云服务器')))
+
+let id: Promise<string> | undefined
+
+/**
+ * 这台机器的标识，同一台机器上的插件报的一样，服务端就知道它们在一起。算法和 plugins 里的保持一致。
+ * 只上报哈希。Linux 带上主机名：用同一个镜像开的服务器，machine-id 可能一样
+ */
+export const machineId = () => (id ??= identify().then((s) => createHash('sha256').update(`whatsagent ${s}`).digest('hex').slice(0, 32)))
+
+async function identify(): Promise<string> {
+  if (process.platform === 'darwin') {
+    const { stdout } = await promisify(execFile)('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { timeout: 5000 }).catch(() => ({ stdout: '' }))
+    const uuid = stdout.match(/"IOPlatformUUID" = "([^"]+)"/)?.[1]
+    if (uuid) return uuid
+  }
+  const machine = await readFile('/etc/machine-id', 'utf8').catch(() => '')
+  return `${machine.trim()} ${hostname().toLowerCase()}`
+}

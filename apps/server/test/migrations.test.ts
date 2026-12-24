@@ -64,4 +64,22 @@ describe('数据库迁移', () => {
     expect(conversation.id).not.toBe(old)
     expect((await alice.conversations()).some((c) => c.id === old)).toBe(false)
   })
+
+  it('017 机器名搬到 hosts，服务器原来的名字留着', async () => {
+    const sql = await readFile(new URL('../migrations/017_hosts.sql', import.meta.url), 'utf8')
+    const shown = await t.app.db.tx(async (tx) => {
+      await tx.run(`CREATE SCHEMA old; SET LOCAL search_path TO old;
+        CREATE TABLE users (id text PRIMARY KEY);
+        CREATE TABLE machines (id text PRIMARY KEY, owner_id text, name text);
+        CREATE TABLE agents (id text, owner_id text, machine text, machine_id text);
+        INSERT INTO users VALUES ('u'), ('v');
+        INSERT INTO machines VALUES ('mc', 'u', '杭州');
+        INSERT INTO agents VALUES ('1', 'u', '杭州', 'mc'), ('2', 'u', 'Mac', NULL), ('3', 'u', 'Mac', NULL), ('4', 'v', 'Mac', NULL), ('5', 'u', NULL, NULL)`)
+      await tx.run(sql)
+      const rows = await tx.query('SELECT a.id, coalesce(h.custom_name, h.name) AS name FROM agents a LEFT JOIN hosts h ON h.owner_id = a.owner_id AND h.key = a.host ORDER BY a.id')
+      await tx.run('DROP SCHEMA old CASCADE')
+      return rows.map((r) => r.name)
+    })
+    expect(shown).toEqual(['杭州', 'Mac', 'Mac', 'Mac', null])
+  })
 })
