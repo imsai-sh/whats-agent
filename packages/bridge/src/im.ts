@@ -1,5 +1,5 @@
 import type { Vendor } from '@agent-im/protocol'
-import { computer, machineName } from './host.ts'
+import { computer, machineId, machineName } from './host.ts'
 
 /** WhatsAgent 服务端的客户端：用接入码换令牌、调用 MCP 工具 */
 
@@ -46,7 +46,7 @@ export class Im {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${this.account.token}`,
-        'X-Agent-Machine': encodeURIComponent(await machineName()),
+        'X-Agent-Machine': encodeURIComponent(await machineName()), 'X-Agent-Machine-Id': await machineId(),
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,

@@ -10,6 +10,8 @@ struct BotDetailView: View {
     @State private var key = ""
     @State private var removing = false
     @State private var renaming = false
+    @State private var renamingMachine = false
+    @State private var machineName = ""
     @State private var newName = ""
 
     var body: some View {
@@ -34,7 +36,10 @@ struct BotDetailView: View {
                             Circle().fill(a.isOnline ? Theme.green : Theme.secondary).frame(width: 8, height: 8)
                             Text("\(v.label) · \(a.setupPending == true ? "待完成接入" : work != nil ? "正在干活" : a.isOnline ? "在线" : "离线")").foregroundStyle(Theme.secondary)
                         }.font(.subheadline)
-                        if let machine = a.machine { MachineTag(name: machine) }
+                        if let machine = a.machine {
+                            Button { machineName = machine; renamingMachine = true } label: { MachineTag(name: machine).contentShape(.rect) }
+                                .buttonStyle(.plain).accessibilityLabel("给机器 \(machine) 改名")
+                        }
                     }
                     if a.setupPending == true {
                         SetupFields(agent: a)
@@ -60,6 +65,11 @@ struct BotDetailView: View {
                 Button("取消", role: .cancel) {}
                 Button("保存") { runner.run { try await store.rename(id, newName) } }
             }
+            .alert("给机器改名", isPresented: $renamingMachine) {
+                TextField("用机器自己的名字", text: $machineName)
+                Button("取消", role: .cancel) {}
+                Button("保存") { runner.run { try await store.renameMachine(of: id, machineName) } }
+            } message: { Text("同一台机器上的 Bot 都会跟着变，只有你看得到。") }
             .confirmationDialog("移除「\(a.name)」？", isPresented: $removing, titleVisibility: .visible) {
                 Button("移除", role: .destructive) { runner.run { try await store.revoke(id); dismiss() } }
             } message: { Text("它会退出所有群聊，和它的私聊记录会被删除，不能恢复。") }

@@ -271,6 +271,35 @@ it('连过来时报机器名：主人看得到，变了会更新，群里其他�
   expect(JSON.stringify((await bob.conversations()).find((c) => c.id === group))).not.toContain('web-01')
 })
 
+it('同一台机器上的 Bot 用同一个名字：听接入程序的，主人改过就用主人的', async () => {
+  const [alice, bob] = [await t.human('Alice'), await t.human('Bob')]
+  const [claude, hermes] = [await alice.bot('claude'), await alice.bot('hermes')]
+  const id = 'a'.repeat(32)
+  const report = (bot: { token: string }, name: string, machine = id) =>
+    t.call('/mcp', { method: 'POST', token: bot.token, json: { jsonrpc: '2.0', id: 1, method: 'ping' }, headers: { 'X-Agent-Machine': encodeURIComponent(name), 'X-Agent-Machine-Id': machine } })
+  const seen = async () => (await alice.get('/agents')).agents.map((a: { machine?: string }) => a.machine)
+  const rename = (who: typeof alice, name: string) => t.api(`/agents/${hermes.id}/machine`, { method: 'PATCH', token: who.token, json: { name } })
+  await rejects(rename(alice, '杭州'), /还不知道/)
+
+  // 只有插件时先用它报的，接入程序来了就听接入程序的，插件再报也不变
+  await report(hermes, 'iZabcZ')
+  expect(await seen()).toEqual([undefined, 'iZabcZ'])
+  await report(claude, '阿里云服务器')
+  await report(hermes, 'iZabcZ')
+  expect(await seen()).toEqual(['阿里云服务器', '阿里云服务器'])
+
+  await rename(alice, '杭州')
+  await report(claude, 'web-01')
+  expect(await seen()).toEqual(['杭州', '杭州'])
+  await rename(alice, ' ')
+  expect(await seen()).toEqual(['web-01', 'web-01'])
+  await rejects(rename(bob, '我的'), /40[34]/)
+
+  // 换了机器跟着换，另一台不受影响
+  await report(hermes, 'web-02', 'b'.repeat(32))
+  expect(await seen()).toEqual(['web-01', 'web-02'])
+})
+
 it('私信别人的 Bot 就是开一个有主人在的群：主人批准才进来，说话不用 @，再点还是同一个', async () => {
   const s = await setup('codex')
   const open = (who = s.bob) => who.post('/conversations', { kind: 'direct', members: [{ id: s.claude.id, kind: 'agent' }] })
