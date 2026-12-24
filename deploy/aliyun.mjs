@@ -5,6 +5,8 @@
 //   downloads       把 apps/server/downloads 里的桌面版安装包传上去，已经装好的桌面版随后会自己更新
 //   ios <版本号> <构建号> <安装链接> [最低构建号]
 //                   TestFlight 或 App Store 上能装到新版后执行，旧版 App 会提示更新；低于最低构建号的必须更新才能用
+//   group <图片> <到期日>
+//                   换微信用户反馈群的二维码：微信里导出的图片（在 Mac 上执行，会自动裁剪），到期日照图上写的填，如 2026-12-31
 //   logs            看最近的日志。没配发信服务时，登录验证码也在里面
 //   run <脚本文件>  以 root 在服务器上执行一个脚本
 import { execFile, execFileSync, spawn } from 'node:child_process'
@@ -97,7 +99,7 @@ async function downloads() {
     execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', marker, '-f', join(dir, 'key')])
     const key = readFileSync(join(dir, 'key.pub'), 'utf8').trim()
     // 先传到临时目录，清单和安装包都齐了再换上去，下载页不会指向传了一半的文件
-    const receive = 'set -e; cd /opt/agent-im; rm -rf downloads.new; mkdir -m 755 downloads.new; tar xf - -C downloads.new --no-same-owner; [ ! -f downloads/ios.json ] || cp -p downloads/ios.json downloads.new/; rm -rf downloads; mv downloads.new downloads'
+    const receive = 'set -e; cd /opt/agent-im; rm -rf downloads.new; mkdir -m 755 downloads.new; tar xf - -C downloads.new --no-same-owner; for f in ios.json group.json group.png; do [ ! -f downloads/$f ] || cp -p downloads/$f downloads.new/; done; rm -rf downloads; mv downloads.new downloads'
     const hostKey = await run(`set -e
       install -d -m 700 /root/.ssh; touch ${authorized}; chmod 600 ${authorized}
       [ -z "$(tail -c1 ${authorized})" ] || echo >> ${authorized}
@@ -130,10 +132,27 @@ async function ios([version, build, url, minBuild]) {
   console.log(await run(`set -e; cd /opt/agent-im/downloads; printf %s '${release}' > ios.json.new; chmod 644 ios.json.new; mv ios.json.new ios.json; cat ios.json`))
 }
 
+/** 换微信用户反馈群的二维码，到期后各端自动不再显示 */
+async function group([picture, expires]) {
+  if (!picture || !/^\d{4}-\d\d-\d\d$/.test(expires ?? '') || !(Date.parse(`${expires}T00:00:00+08:00`) > Date.now())) {
+    throw new Error('用法：node deploy/aliyun.mjs group <微信导出的群二维码图片> <到期日，如 2026-12-31>')
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'agent-im-group-'))
+  try {
+    const qr = join(dir, 'group.png')
+    execFileSync('swift', [join(root, 'deploy/crop-qr.swift'), picture, qr], { stdio: 'inherit' })
+    await upload(readFileSync(qr), '/root/group.png')
+    console.log(await run(`set -e; cd /opt/agent-im/downloads; install -m 644 /root/group.png group.png.new; rm /root/group.png; printf %s '${JSON.stringify({ expires })}' > group.json.new; chmod 644 group.json.new; mv group.png.new group.png; mv group.json.new group.json; cat group.json`))
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
+
 const [command, file, ...rest] = process.argv.slice(2)
 if (command === 'deploy') await deploy()
 else if (command === 'downloads') await downloads()
 else if (command === 'ios') await ios([file, ...rest])
+else if (command === 'group') await group([file, ...rest])
 else if (command === 'logs') console.log(await run('journalctl -u agent-im -n 80 --no-pager -o cat'))
 else if (command === 'run' && file) console.log(await run(readFileSync(file, 'utf8'), 300))
-else throw new Error('用法：node deploy/aliyun.mjs deploy | downloads | ios … | logs | run <脚本文件>')
+else throw new Error('用法：node deploy/aliyun.mjs deploy | downloads | ios … | group … | logs | run <脚本文件>')

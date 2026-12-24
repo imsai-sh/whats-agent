@@ -72,6 +72,15 @@ nonisolated struct API: Sendable {
         } catch let e as APIError where e.status == 404 { return nil }
     }
 
+    /// 微信用户反馈群，不用登录。站点没有，或者二维码过期了，返回 nil
+    @concurrent func group() async throws -> FeedbackGroup? {
+        do {
+            return try JSONDecoder().decode(FeedbackGroup.self, from: await run(URLRequest(url: base.appending(path: "download/group.json"))))
+        } catch let e as APIError where e.status == 404 { return nil }
+    }
+
+    @concurrent func groupImage() async throws -> Data { try await run(URLRequest(url: base.appending(path: "download/group.png"))) }
+
     @discardableResult
     @concurrent func send<T: Decodable & Sendable>(_ method: String, _ path: String, _ json: [String: JSON] = [:], as: T.Type = T.self) async throws -> T {
         var r = request(path, method)

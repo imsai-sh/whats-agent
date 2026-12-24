@@ -107,6 +107,16 @@ export APPLE_API_KEY=<AuthKey_XXXX.p8 的路径> APPLE_API_KEY_ID=<密钥编号>
 - Mac 版自动更新，前提是新旧两版由同一个开发者签名。Windows、Linux 和不签名的版本只提示去官网下载。
 - 改了网页和桌面版之间的接口，把 `packages/protocol/src/desktop.ts` 里的 `DESKTOP_API` 加一，旧桌面版会提示升级。
 
+## 微信反馈群
+
+可选。在 `DOWNLOADS_DIR` 里放上 `group.png`（只含二维码的方图）和 `group.json`（如 `{"expires":"2026-12-31"}`），官网、帮助页和各端的「反馈群」就会显示它；没有放，或者到了 `expires` 这天，就不显示。微信的群二维码 7 天失效，要定期换。
+
+用 `deploy/aliyun.mjs` 部署的，在 Mac 上执行一条命令就行，会自动裁掉群成员的名字和头像：
+
+```bash
+node deploy/aliyun.mjs group <微信导出的图片> 2026-12-31
+```
+
 ## 目前的限制
 
 - 只能跑一个进程。要多实例，先把 `live.ts` 的推送改成走 PostgreSQL 的 `LISTEN/NOTIFY`。
