@@ -26,9 +26,9 @@ async function type() {
   typing.classList.add('on')
   for (const ch of typed.dataset.text!) {
     typed.textContent += ch
-    await wait(ch === ' ' ? 40 : 75)
+    await wait(ch === ' ' ? 25 : 45)
   }
-  await wait(450)
+  await wait(250)
   typing.classList.remove('on')
   typed.textContent = ''
 }
