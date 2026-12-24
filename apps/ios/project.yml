@@ -49,6 +49,7 @@ targets:
         NSSupportsLiveActivities: true
         NSAppTransportSecurity: {NSAllowsLocalNetworking: true}
         NSLocalNetworkUsageDescription: 用来连接你在局域网里部署的 WhatsAgent 服务
+        NSPhotoLibraryAddUsageDescription: 用来把用户反馈群的二维码存进相册
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: $(APP_BUNDLE_ID)
