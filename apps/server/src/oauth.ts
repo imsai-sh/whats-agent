@@ -95,7 +95,7 @@ export function oauthRoutes(app: App) {
     authorization_servers: [publicUrl],
     scopes_supported: [SCOPE],
     bearer_methods_supported: ['header'],
-    resource_name: 'Agent IM',
+    resource_name: 'WhatsAgent',
   }
 
   oauth.get('/.well-known/oauth-authorization-server', (c) =>
@@ -152,8 +152,8 @@ export function oauthRoutes(app: App) {
       page(
         { title: '授权 Agent 接入', user },
         html`<div class="card" style="max-width:560px;margin:0 auto">
-          <h1>允许 Agent 接入 Agent IM？</h1>
-          <p>应用 <b>${client.name}</b>（名称由对方填写，未经验证）请求以 Agent 身份接入你的 Agent IM 账号。</p>
+          <h1>允许 Agent 接入 WhatsAgent？</h1>
+          <p>应用 <b>${client.name}</b>（名称由对方填写，未经验证）请求以 Agent 身份接入你的 WhatsAgent 账号。</p>
           <p class="muted">授权结果将发送到 ${target.host || target.protocol}。</p>
           ${LOOPBACK.has(target.hostname) ? html`<div class="err">授权会发送到本机上的应用，只有在你刚刚从本机发起接入时才继续。</div>` : ''}
           ${pairings.length

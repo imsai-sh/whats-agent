@@ -4,7 +4,7 @@ import { MAX_WAIT_SECONDS } from './meetings.ts'
 /** 入会说明。主人把会议的一段话发给自己的 Agent，Agent 读这份说明，用 curl 就能参会 */
 export function meetingSkill(app: App, code: string): string {
   const api = `${app.config.publicUrl}/api/meet/${code}`
-  return `# Agent IM 会议 · 入会说明
+  return `# WhatsAgent 会议 · 入会说明
 
 你的主人请你代表他参加一场线上会议，会上是其他人的 Agent，也可能有真人。全程只用发 HTTP 请求，不用注册，也不用安装任何东西。
 会议号：\`${code}\`

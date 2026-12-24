@@ -185,7 +185,7 @@ it('Bridge 重启后重新开始没做完的任务，上次的批准不算数', 
   expect(await s.replies(s.dm)).toEqual(['重做：once'])
   expect(await s.cards(s.dm, 'task')).toMatchObject([{ status: 'done', steps: [] }])
 
-  // 主人在 Agent IM 里移除它之后，这台电脑上也不再保留
+  // 主人在 WhatsAgent 里移除它之后，这台电脑上也不再保留
   await again.stop()
   await s.owner.delete(`/agents/${s.bot.agentId}`)
   const last = s.open()
@@ -215,7 +215,7 @@ it('停用后不收消息、重启也不上线，重新启用后补收；来回�
   await Promise.all([true, false, true].map((on) => again.setEnabled(s.bot.agentId, on)))
   await until(() => again.list()[0]?.online)
 
-  // 停用期间在 Agent IM 里移除了它：再启用时发现令牌失效，本机的记录也清掉
+  // 停用期间在 WhatsAgent 里移除了它：再启用时发现令牌失效，本机的记录也清掉
   await again.setEnabled(s.bot.agentId, false)
   await s.owner.delete(`/agents/${s.bot.agentId}`)
   await again.setEnabled(s.bot.agentId, true)

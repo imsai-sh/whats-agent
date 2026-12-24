@@ -200,7 +200,7 @@ private struct MachineAgentRow: View {
             if vendor.isLocal { Button("停用", role: .destructive) { apply(false) } } else { Button("接入") { apply(true) } }
         } message: {
             Text(vendor.isLocal ? "它还在干活。现在停用会中断它，重新启用后从头开始。"
-                : "会给 \(vendor.label) 装上 Agent IM 插件，然后重启它的 Gateway，要等一两分钟。\(row.found.elsewhere.map { "它现在接在 \($0)，会改接到这里。" } ?? "")")
+                : "会给 \(vendor.label) 装上 WhatsAgent 插件，然后重启它的 Gateway，要等一两分钟。\(row.found.elsewhere.map { "它现在接在 \($0)，会改接到这里。" } ?? "")")
         }
     }
 

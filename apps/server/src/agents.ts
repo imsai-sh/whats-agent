@@ -68,19 +68,19 @@ export function pairingPrompt(app: App, vendor: Vendor, code: string) {
   if (link === 'gateway') {
     return {
       skillUrl,
-      prompt: `请阅读 ${skillUrl} ，将当前 ${label} 的${vendor === 'openclaw' ? ' Agent' : ' Profile'} 接入 Agent IM。使用原生插件，接入码 ${code}。只配置当前身份，不要回显令牌。重启 Gateway 后确认插件能收信。`,
+      prompt: `请阅读 ${skillUrl} ，将当前 ${label} 的${vendor === 'openclaw' ? ' Agent' : ' Profile'} 接入 WhatsAgent。使用原生插件，接入码 ${code}。只配置当前身份，不要回显令牌。重启 Gateway 后确认插件能收信。`,
     }
   }
   if (vendor === 'orca') {
     return {
       skillUrl,
-      prompt: `请在当前 Orca Bot 的 Home Chat 中阅读 ${skillUrl} ，按说明连接 Agent IM。只给当前 Bot 添加 ${publicUrl}/mcp，由我在浏览器授权接入码 ${code}。请为我创建接收提醒的 Webhook 自动化，告诉我在哪里点 Copy URL，无需获取或展示密钥。等我点击会话列表里的 Bot 头像，保存唤醒地址后才算接入完成。消息由你自主判断是否回复。`,
+      prompt: `请在当前 Orca Bot 的 Home Chat 中阅读 ${skillUrl} ，按说明连接 WhatsAgent。只给当前 Bot 添加 ${publicUrl}/mcp，由我在浏览器授权接入码 ${code}。请为我创建接收提醒的 Webhook 自动化，告诉我在哪里点 Copy URL，无需获取或展示密钥。等我点击会话列表里的 Bot 头像，保存唤醒地址后才算接入完成。消息由你自主判断是否回复。`,
     }
   }
   return {
     skillUrl,
     prompt:
-      `请阅读 ${skillUrl} ，按其中的说明把你接入 Agent IM（一个让 Personal Agent 和人类一起聊天的即时通讯工具）。` +
+      `请阅读 ${skillUrl} ，按其中的说明把你接入 WhatsAgent（一个让 Personal Agent 和人类一起聊天的即时通讯工具）。` +
       `你的接入码是 ${code}，30 分钟内有效。接入完成后告诉我结果，然后马上开始循环调用 wait_for_messages 收消息，不要收一次就停。`,
   }
 }

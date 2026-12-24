@@ -10,6 +10,7 @@ import { Chat } from './Chat.tsx'
 import { ContactList, ContactPane, REQUESTS } from './Contacts.tsx'
 import { BotSettings } from './BotSettings.tsx'
 import { FallbackWake } from './FallbackWake.tsx'
+import { FeedbackGroup, useFeedbackGroup } from './FeedbackGroup.tsx'
 import { ConnectAgentDialog } from './Connect.tsx'
 import { AddFriendDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
 import { AddMachine } from './Machines.tsx'
@@ -63,6 +64,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [grouping, setGrouping] = useState<Pick[] | null>(null)
   const [settings, setSettings] = useState<string | null>(null)
   const [fallback, setFallback] = useState(false)
+  const [feedback, setFeedback] = useState(false)
+  const group = useFeedbackGroup(popup?.type === 'account')
   const [query, setQuery] = useState('')
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState('')
@@ -369,7 +372,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       )}
       {popup?.type === 'account' && (
         <AccountMenu at={popup.at} client={client} connected={state.connected} onClose={() => setPopup(null)} onLogout={onLogout}
-          fallback={state.desktopWake} onFallback={openFallback} />
+          fallback={state.desktopWake} onFallback={openFallback}
+          onFeedback={group && (() => { setPopup(null); setFeedback(true) })} />
       )}
       {popup?.type === 'row' && (
         <Popover at={popup.at} label={popup.row.name} className="menu" onClose={() => setPopup(null)}>
@@ -396,6 +400,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
         onOpen={(id) => { setAddingFriend(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}
       {bot && <BotSettings key={bot.id} client={client} agent={bot} onClose={() => setSettings(null)} onFallback={openFallback} />}
       {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting(true) }} />}
+      {feedback && group && <FeedbackGroup group={group} onClose={() => setFeedback(false)} />}
     </div>
   )
 }
@@ -518,7 +523,7 @@ function ConvItem({ row, client, state, active, pinned, draft, onClick, onSettin
 
 const THEMES: [Theme, string][] = [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']]
 
-function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFallback }: {
+function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFallback, onFeedback }: {
   at: Point
   client: ChatClient
   connected: boolean
@@ -526,6 +531,8 @@ function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFal
   onLogout: () => void
   fallback?: DesktopChannel
   onFallback: () => void
+  /** 现在没有能扫的群二维码时不传 */
+  onFeedback?: (() => void) | undefined
 }) {
   const [theme, setTheme] = useState(getTheme)
   const { copied, copy } = useCopy()
@@ -577,6 +584,7 @@ function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFal
         <span className="my-handle">{fallback ? `${WAKERS[fallback.via]}${fallback.online ? '' : ' · 电脑没开着'}` : '未设置'}</span>
         <Icon name="gear" size={15} />
       </button>
+      {onFeedback && <MenuItem icon="qr" onClick={onFeedback}>用户反馈群</MenuItem>}
       <a className="menu-item" href={REPO} target="_blank" rel="noopener"><Icon name="code" size={18} />GitHub 开源代码</a>
       {!desktop && <a className="menu-item" href="/"><Icon name="home" size={18} />返回首页</a>}
       <MenuItem icon="logout" danger onClick={onLogout}>退出登录</MenuItem>

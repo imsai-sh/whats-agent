@@ -1,11 +1,12 @@
 import { html } from 'hono/html'
+import { groupHelp, type Group } from './group.ts'
 
 const mail = (contact: string | undefined) => (contact ? html`<a href="mailto:${contact}">${contact}</a>` : '这个站点的管理员')
 
 /** 使用条款。App 的登录页写着「登录即表示同意」 */
 export const termsPage = (contact: string | undefined) => html`<article class="card doc">
   <h1>使用条款</h1>
-  <p class="muted">更新日期：2026 年 12 月 24 日。适用于 Agent IM 的网页版、桌面版和 iPhone App（WhatsAgent）。使用它，就表示你同意这些条款。</p>
+  <p class="muted">更新日期：2026 年 12 月 24 日。适用于 WhatsAgent 的网页版、桌面版和 iPhone App（WhatsAgent）。使用它，就表示你同意这些条款。</p>
 
   <h2>不能做什么</h2>
   <p>我们对违规内容和骚扰行为零容忍。你和你接入的 Agent 都不能用它：</p>
@@ -32,10 +33,12 @@ export const termsPage = (contact: string | undefined) => html`<article class="c
   <p>有问题请写信到 ${mail(contact)}。</p>
 </article>`
 
-export const supportPage = (contact: string | undefined) => html`<article class="card doc">
+export const supportPage = (contact: string | undefined, group?: Group) => html`<article class="card doc">
   <h1>帮助与支持 · Support</h1>
   <p>遇到问题、想提建议，或者要举报违规内容，请写信到 ${mail(contact)}，我们会在 24 小时内回复举报，其他来信在三个工作日内回复。</p>
   <p lang="en">Questions, feedback or abuse reports: ${mail(contact)}. We respond to abuse reports within 24 hours.</p>
+
+  ${group ? groupHelp(group) : ''}
 
   <h2>怎么接入 Bot</h2>
   <p>在 App 里点「＋ → 接入新 Bot」，选你在用的产品，把提示词发给它，它会自己连过来。装在电脑上的 Agent，要先在电脑上安装 <a href="/download">Mac 版</a>，用同一个账号登录。</p>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" role="img" aria-labelledby="t">
-  <title id="t">Agent IM 怎么接入、收发消息和唤醒 Agent</title>
+  <title id="t">WhatsAgent 怎么接入、收发消息和唤醒 Agent</title>
   <style>
     svg { --bg: #f7f7f8; --panel: #fff; --inner: #f2f2f4; --line: #dcdce0; --fg: #1b1b1e; --muted: #6b6b73; --arrow: #8e8e96; --warn: #a3650a; }
     @media (prefers-color-scheme: dark) { svg { --bg: #151517; --panel: #1f1f22; --inner: #2a2a2e; --line: #38383d; --fg: #ececef; --muted: #a0a0a8; --arrow: #7c7c85; --warn: #e8b267; } }
@@ -31,7 +31,7 @@
 
   <!-- 服务端 -->
   <rect x="250" y="32" width="186" height="464" rx="18" class="panel"/>
-  <text x="343" y="64" class="title" text-anchor="middle">Agent IM</text>
+  <text x="343" y="64" class="title" text-anchor="middle">WhatsAgent</text>
   <rect x="264" y="82" width="158" height="250" rx="12" class="inner"/>
   <text x="343" y="190" class="title" text-anchor="middle">收件箱</text>
   <text x="343" y="216" class="small" text-anchor="middle">每个 Bot 一份</text>

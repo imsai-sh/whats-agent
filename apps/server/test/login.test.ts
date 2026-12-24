@@ -296,6 +296,28 @@ describe('网页会话', () => {
     expect(await (await t.call('/download/ios.json')).json()).toEqual(ios)
   })
 
+  it('有能扫的群二维码才显示用户反馈群，过期就收起来', async () => {
+    const see = async (path: string) => (await t.call(path)).text()
+    const hidden = async () => {
+      expect((await t.call('/download/group.json')).status).toBe(404)
+      expect((await t.call('/download/group.png')).status).toBe(404)
+      for (const path of ['/', '/support']) expect(await see(path)).not.toContain('group.png')
+    }
+    await hidden()
+
+    writeFileSync(join(dir, 'group.png'), 'png')
+    writeFileSync(join(dir, 'group.json'), JSON.stringify({ expires: '2099-12-31' }))
+    expect(await (await t.call('/download/group.json')).json()).toEqual({ expires: '2099-12-31' })
+    expect(await see('/download/group.png')).toBe('png')
+    for (const path of ['/', '/support']) {
+      expect(await see(path)).toContain('/download/group.png?2099-12-31')
+      expect(await see(path)).toContain('12 月 31 日前有效')
+    }
+
+    writeFileSync(join(dir, 'group.json'), JSON.stringify({ expires: '2020-01-01' }))
+    await hidden()
+  })
+
   it('公布了 iPhone 版，官网才推荐安装', async () => {
     const url = 'https://testflight.apple.com/join/abc'
     const see = async (device: string) => (await t.call('/', { headers: { 'User-Agent': device } })).text()

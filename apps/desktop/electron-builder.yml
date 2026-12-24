@@ -1,7 +1,7 @@
 # 打包配置：pnpm --filter @agent-im/desktop dist
 appId: com.wsw.whatsagent
 productName: WhatsAgent
-copyright: Copyright © 2026 Agent IM
+copyright: Copyright © 2026 WhatsAgent
 directories:
   output: release
   buildResources: build

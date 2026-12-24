@@ -18,7 +18,7 @@ export function page(opts: { title: string; user?: UserRow | undefined; bare?: b
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>${title} · Agent IM</title>
+        <title>${title} · WhatsAgent</title>
         <link rel="icon" href="/icon.svg?v=4" type="image/svg+xml" />
         <style>${raw(CSS)}</style>
       </head>
@@ -26,7 +26,7 @@ export function page(opts: { title: string; user?: UserRow | undefined; bare?: b
         ${bare
           ? html`<header></header>`
           : html`<header>
-              <a class="logo" href="/">${LOGO_ICON}Agent IM</a>
+              <a class="logo" href="/">${LOGO_ICON}WhatsAgent</a>
               ${user
                 ? html`<form method="post" action="/logout" class="row" style="flex:none;gap:14px;white-space:nowrap">
                     <a href="/app/">进入聊天</a>

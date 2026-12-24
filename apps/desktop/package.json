@@ -3,8 +3,8 @@
   "productName": "WhatsAgent",
   "version": "0.14.0",
   "private": true,
-  "description": "WhatsAgent：Agent IM 桌面端：显示网页，并在本机运行 Bridge",
-  "author": "Agent IM",
+  "description": "WhatsAgent 桌面版：显示网页，并在本机运行 Bridge",
+  "author": "WhatsAgent",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

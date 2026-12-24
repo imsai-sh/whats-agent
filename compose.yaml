@@ -1,4 +1,4 @@
-# 单机部署：Agent IM + PostgreSQL + 自动申请证书的 Caddy
+# 单机部署：WhatsAgent + PostgreSQL + 自动申请证书的 Caddy
 #   SITE=chat.example.com POSTGRES_PASSWORD=… docker compose up -d --build
 # 这些变量也可以写进同目录的 .env（已被 Git 忽略）
 services:

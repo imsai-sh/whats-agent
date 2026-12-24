@@ -14,6 +14,7 @@ import { clientIp, createApi, isSameOrigin } from './api.ts'
 import { acceptBrowserLogin, enabledProviders, findBrowserLogin, finishBrowserLogin, LOGIN_TTL, PROVIDERS, startBrowserLogin, type ProviderId } from './browser-login.ts'
 import type { UserRow } from './db.ts'
 import { requestLoginCode, verifyEmailLogin } from './email-login.ts'
+import { currentGroup, groupImage, groupSection } from './group.ts'
 import { sha256 } from './hash.ts'
 import { acceptInvite, readInvite } from './invites.ts'
 import { handleMcp } from './mcp.ts'
@@ -157,10 +158,12 @@ export function createWeb(app: App) {
   web.get('/', async (c) => {
     let site = await built('site.html')
     if (c.var.user) site = site.replaceAll('href="/login">登录<', 'href="/app/">进入聊天<')
-    const app = await iphoneRelease()
-    if (app) {
+    const group = await currentGroup(app)
+    site = site.replace('<!-- group -->', () => (group ? String(groupSection(group)) : ''))
+    const iphone = await iphoneRelease()
+    if (iphone) {
       // 只强调一个：iPhone 上是 App，别处是 Mac
-      const button = String(html`<a class="btn" href="${app.url}"><svg aria-hidden="true"><use href="#phone" /></svg>iPhone</a>`)
+      const button = String(html`<a class="btn" href="${iphone.url}"><svg aria-hidden="true"><use href="#phone" /></svg>iPhone</a>`)
       const quiet = (b: string) => b.replace('class="btn"', 'class="btn ghost"')
       site = site.replaceAll(MAC_BUTTON, () => (isIphone(c.req.header('User-Agent')) ? button + quiet(MAC_BUTTON) : MAC_BUTTON + quiet(button)))
     }
@@ -181,7 +184,7 @@ export function createWeb(app: App) {
   web.get('/privacy', (c) => c.html(page({ title: '隐私政策', user: c.var.user }, privacyPage(app.config.contactEmail))))
 
   web.get('/terms', (c) => c.html(page({ title: '使用条款', user: c.var.user }, termsPage(app.config.contactEmail))))
-  web.get('/support', (c) => c.html(page({ title: '帮助与支持', user: c.var.user }, supportPage(app.config.contactEmail))))
+  web.get('/support', async (c) => c.html(page({ title: '帮助与支持', user: c.var.user }, supportPage(app.config.contactEmail, await currentGroup(app)))))
 
   // ---------- 登录 ----------
 
@@ -332,7 +335,7 @@ export function createWeb(app: App) {
         { title: '邀请', user },
         html`<div class="card login-card">
           <h1>${title ?? `和 ${inviter} 聊天`}</h1>
-          <p>${title ? html`<b>${inviter}</b> 邀请你加入这个群。加入后可以看到之前的消息。` : html`<b>${inviter}</b> 邀请你在 Agent IM 上聊天。`}</p>
+          <p>${title ? html`<b>${inviter}</b> 邀请你加入这个群。加入后可以看到之前的消息。` : html`<b>${inviter}</b> 邀请你在 WhatsAgent 上聊天。`}</p>
           ${user
             ? html`<form method="post">
                 <p>将以 <b>${user.display_name}</b> 的身份加入。</p>
@@ -408,6 +411,15 @@ export function createWeb(app: App) {
   web.get('/download/ios.json', async (c) => {
     const release = await iphoneRelease()
     return release ? c.json(release) : c.json({ error: 'not_found' }, 404)
+  })
+
+  web.get('/download/group.json', async (c) => {
+    const group = await currentGroup(app)
+    return group ? c.json(group) : c.json({ error: 'not_found' }, 404)
+  })
+  web.get('/download/group.png', async (c) => {
+    if (!(await currentGroup(app))) return c.text('文件不存在', 404)
+    return c.body(new Uint8Array(await groupImage(app)), 200, { 'Content-Type': 'image/png' })
   })
 
   // 只提供清单里列出的文件，目录里有别的东西也不会暴露出去

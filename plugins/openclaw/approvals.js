@@ -16,7 +16,7 @@ export function approvals({ config, links, log }) {
   const isConfigured = ({ cfg, accountId }) => !!config.resolveAccount(cfg, accountId).token
   const ownerOf = ({ cfg, accountId }) => links.get(accountId)?.owner ?? config.resolveAccount(cfg, accountId).owner
   const isOwner = (p) => !!p.senderId && p.senderId === ownerOf(p)
-  /** 只管从 Agent IM 里发起的 */
+  /** 只管从 WhatsAgent 里发起的 */
   const origin = ({ request: { request: r }, accountId }) =>
     r.turnSourceChannel === CHANNEL && r.turnSourceTo && (!accountId || r.turnSourceAccountId === accountId) ? { to: r.turnSourceTo, accountId: r.turnSourceAccountId } : null
 
@@ -89,7 +89,7 @@ export function approvals({ config, links, log }) {
 
   return createApproverRestrictedNativeApprovalCapabilityAsync({
     channel: CHANNEL,
-    channelLabel: 'Agent IM',
+    channelLabel: 'WhatsAgent',
     listAccountIds: config.listAccountIds,
     hasApprovers: (p) => !!ownerOf(p),
     isExecAuthorizedSender: isOwner,

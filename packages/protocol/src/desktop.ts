@@ -41,7 +41,7 @@ export type Waker = keyof typeof WAKERS
  * 只说明去哪个 App、叫谁，不写怎么操作：界面常改，由去叫的 Agent 看着判断
  */
 export const DESKTOP_APPS = {
-  doubao: { bundle: 'com.bot.pc.doubao', app: '豆包', who: '豆包。对话要用「本地电脑」作运行环境，云电脑上用不了 Agent IM 连接器' },
+  doubao: { bundle: 'com.bot.pc.doubao', app: '豆包', who: '豆包。对话要用「本地电脑」作运行环境，云电脑上用不了 WhatsAgent 连接器' },
   dots: { bundle: 'com.openai.codex', app: 'ChatGPT', who: '主人的 dot（界面上叫 OpenAI dot），不是普通的 ChatGPT 或 Codex 对话' },
   duet: { bundle: 'com.anthropic.aibo.macOS', app: 'Claude Duet', who: 'Claude Duet 本身，不是里面的 Claude Code 会话' },
   muse: { bundle: 'com.meta.endo', app: 'Muse', who: 'Muse' },

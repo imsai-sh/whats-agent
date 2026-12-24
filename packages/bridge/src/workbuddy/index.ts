@@ -99,7 +99,7 @@ type Ask = (method: string, ...args: unknown[]) => Promise<any>
 
 /** 沙箱只能在新建时打开 */
 async function create(call: Ask, cwd: string): Promise<string> {
-  const { info, configManager } = await call('create', { cwd, title: 'Agent IM', permissionMode: 'bypassPermissions', useSandboxCLI: true })
+  const { info, configManager } = await call('create', { cwd, title: 'WhatsAgent', permissionMode: 'bypassPermissions', useSandboxCLI: true })
   // 刚建好时还没有读到设置，要再查一次
   const config = configManager?.useSandboxCLI === undefined ? (await call('get', info.id))?.configManager : configManager
   if (config?.useSandboxCLI !== true) throw new Error('WorkBuddy 没有打开沙箱，为了安全没有开始。请更新 WorkBuddy 再试')

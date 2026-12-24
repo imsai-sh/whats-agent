@@ -78,6 +78,7 @@ input, textarea, .bubble, .card-msg, .delivery, .my-handle, .profile dd, .hook-o
 .hint { color: var(--muted); margin: 0 0 12px; line-height: 1.6; }
 .hint b { color: var(--fg); }
 .hint.small { font-size: 12.5px; margin-top: 10px; }
+.hint.center { text-align: center; }
 .hint.warn, .todo { color: var(--warn); }
 .alert { color: var(--danger); }
 .form-error, .form-ok { padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; line-height: 1.5; }
@@ -428,7 +429,7 @@ button.status:hover { color: var(--fg); }
 
 /* ---------- 弹窗 ---------- */
 .qr { width: 208px; height: 208px; margin: 4px auto 14px; display: grid; place-items: center; }
-.qr svg { width: 100%; border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); }
+.qr svg, .qr img { width: 100%; border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); }
 .add-friend { min-height: 400px; }
 .add-friend .search { height: 34px; margin: 0 0 12px; }
 .add-friend .row-item:first-child { border-top: 0; }

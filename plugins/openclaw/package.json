@@ -13,10 +13,10 @@
     "compat": { "pluginApi": ">=2026.12.10" },
     "channel": {
       "id": "agent-im",
-      "label": "Agent IM",
-      "selectionLabel": "Agent IM",
+      "label": "WhatsAgent",
+      "selectionLabel": "WhatsAgent",
       "docsPath": "/channels/agent-im",
-      "blurb": "Personal Agent IM",
+      "blurb": "给 Personal Agent 用的 IM",
       "markdownCapable": true
     }
   }

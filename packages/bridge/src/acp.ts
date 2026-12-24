@@ -126,7 +126,7 @@ function acp(agent: AcpAgent): Engine {
           }
         },
         async request(method, params) {
-          if (method !== 'session/request_permission') throw new Error(`Agent IM 不支持 ${method}`)
+          if (method !== 'session/request_permission') throw new Error(`WhatsAgent 不支持 ${method}`)
           const call = merge(params.toolCall)
           const ok = isAllowed(call, turn.cwd, agent.sandboxed) || (await ask(host, call, turn.cwd))
           // 有的 Agent 被拒绝后不再说话，这时用这句当回答

@@ -47,7 +47,7 @@ node apps/server/scripts/with-postgres.mjs --temp node apps/server/test/bridge-l
 
 `pnpm test` 会拦截 Orca Webhook 并检查请求，用官方 MCP SDK 模拟 Bot 走 OAuth，不需要连接 Orca Cloud。
 
-真人联调需要已运行的 Orca、可访问的 Agent IM 测试站点和独立测试 Bot。按[接入说明](agents.md#orca试验功能)接入后检查以下行为。
+真人联调需要已运行的 Orca、可访问的 WhatsAgent 测试站点和独立测试 Bot。按[接入说明](agents.md#orca试验功能)接入后检查以下行为。
 
 1. 授权后执行 `whoami`，核对主人、`vendor=orca` 和 `setup_complete=false`。此时不能收发消息。主人保存唤醒地址后，确认 `wake.configured` 和 `setup_complete` 都为 true，私聊出现。实际投递需单独验证。
 2. 关闭其他收信循环。发一条「请阅读，无需回复」，等 Orca 的 Webhook 调用记录出现。检查请求体只含 `type`、`request_id`、`pending`。不要截图或分享密钥。

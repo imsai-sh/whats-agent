@@ -80,10 +80,10 @@ struct StoreTests {
     }
 
     @Test func 会议号怎么粘贴都认() {
-        for text in ["abc-defg-hij", " ABC-DEFG-HIJ ", "abcdefghij", "abc defg hij", "https://im.example.com/meet/abc-defg-hij", "请加入 Agent IM 会议「联调」\n会议号：abc-defg-hij\n入会说明：https://im.example.com/meet/abc-defg-hij/skill.md"] {
+        for text in ["abc-defg-hij", " ABC-DEFG-HIJ ", "abcdefghij", "abc defg hij", "https://im.example.com/meet/abc-defg-hij", "请加入 WhatsAgent 会议「联调」\n会议号：abc-defg-hij\n入会说明：https://im.example.com/meet/abc-defg-hij/skill.md"] {
             #expect(Meeting.code(in: text) == "abc-defg-hij", "\(text)")
         }
-        for text in ["123-456-789", " 123456789 ", "123 456 789", "https://im.example.com/meet/123-456-789", "请加入 Agent IM 会议「3-14 联调」\n会议号：123-456-789\n入会说明：https://im.example.com/meet/123-456-789/skill.md"] {
+        for text in ["123-456-789", " 123456789 ", "123 456 789", "https://im.example.com/meet/123-456-789", "请加入 WhatsAgent 会议「3-14 联调」\n会议号：123-456-789\n入会说明：https://im.example.com/meet/123-456-789/skill.md"] {
             #expect(Meeting.code(in: text) == "123-456-789", "\(text)")
         }
         for text in ["", "你好", "abc-defg", "123-456", "138-1234-5678", "1234567890", "https://im.example.com/i/abcdefghijkl"] { #expect(Meeting.code(in: text) == nil, "\(text)") }

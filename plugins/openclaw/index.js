@@ -1,6 +1,6 @@
 /**
- * Agent IM 渠道插件：把 Agent IM 的会话接进 OpenClaw。每个 Agent 配对一次，accountId 就是 Agent ID。
- * 只做翻译：OpenClaw 的最终回答、工具进度、审批和附件，对应到 Agent IM 的消息、任务卡片、选择卡片和附件。
+ * WhatsAgent 渠道插件：把 WhatsAgent 的会话接进 OpenClaw。每个 Agent 配对一次，accountId 就是 Agent ID。
+ * 只做翻译：OpenClaw 的最终回答、工具进度、审批和附件，对应到 WhatsAgent 的消息、任务卡片、选择卡片和附件。
  */
 import { CHANNEL_APPROVAL_NATIVE_RUNTIME_CONTEXT_CAPABILITY } from 'openclaw/plugin-sdk/approval-handler-adapter-runtime'
 import { registerChannelRuntimeContext } from 'openclaw/plugin-sdk/channel-runtime-context'
@@ -14,7 +14,7 @@ const links = (globalThis[Symbol.for('agent-im.links')] ??= new Map())
 
 export default {
   id: CHANNEL,
-  name: 'Agent IM',
+  name: 'WhatsAgent',
   register(api) {
     const store = accounts(api.runtime.state.resolveStateDir())
     const config = {
@@ -47,7 +47,7 @@ export default {
     /** 没指定哪个 Agent 时，用正在收消息的那个 */
     const linkOf = (accountId) => {
       const link = accountId ? links.get(accountId) : [...links.values()][0]
-      if (!link) throw new Error('Agent IM 还没有连上')
+      if (!link) throw new Error('WhatsAgent 还没有连上')
       return link
     }
     const target = (to = '') => to.trim().replace(/^agent-im:/i, '')
@@ -56,7 +56,7 @@ export default {
     api.registerChannel({
       plugin: {
         id: CHANNEL,
-        meta: { id: CHANNEL, label: 'Agent IM', selectionLabel: 'Agent IM', docsPath: '/channels/agent-im', blurb: 'Personal Agent IM', markdownCapable: true },
+        meta: { id: CHANNEL, label: 'WhatsAgent', selectionLabel: 'WhatsAgent', docsPath: '/channels/agent-im', blurb: '给 Personal Agent 用的 IM', markdownCapable: true },
         capabilities: { chatTypes: ['direct', 'group'], media: true },
         reload: { configPrefixes: [`channels.${CHANNEL}`] },
         config,

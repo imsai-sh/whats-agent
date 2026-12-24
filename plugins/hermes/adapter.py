@@ -1,4 +1,4 @@
-"""Agent IM 的渠道适配器。一个会话同一时间只跑一轮，服务端据此决定什么时候投递下一条。"""
+"""WhatsAgent 的渠道适配器。一个会话同一时间只跑一轮，服务端据此决定什么时候投递下一条。"""
 import asyncio
 import base64
 import json
@@ -135,7 +135,7 @@ class Turn:
                 if r["stop_requested"]:  # 上次运行时主人就点了停止
                     self.stop()
             except Rejected as e:
-                log.warning("Agent IM 任务卡片没更新：%s", e)
+                log.warning("WhatsAgent 任务卡片没更新：%s", e)
                 self.appeared.set()
             except Revoked:
                 self.appeared.set()
@@ -198,11 +198,11 @@ class Turn:
             try:
                 await self.im.insist("update_task", **self.card())
             except Rejected as e:
-                log.warning("Agent IM 任务卡片没更新：%s", e)
+                log.warning("WhatsAgent 任务卡片没更新：%s", e)
         try:
             await self.ack()
         except Rejected as e:
-            log.warning("Agent IM 消息没能确认：%s", e)
+            log.warning("WhatsAgent 消息没能确认：%s", e)
 
     async def abandon(self):
         """Gateway 要退出。不确认消息，再上线时会重新投递、重新开始"""
@@ -233,7 +233,7 @@ class AgentIM(BasePlatformAdapter):
         self.poller = None
         self.closing = False
         self.freed = asyncio.Event()
-        # 在不在线 Agent IM 里看得到，不用每次重启都往私聊里发通知
+        # 在不在线 WhatsAgent 里看得到，不用每次重启都往私聊里发通知
         cfg.gateway_restart_notification = False
         self.set_home(account.get("home"))
         hooks.adapter = self
@@ -277,7 +277,7 @@ class AgentIM(BasePlatformAdapter):
         def done(job):
             self.jobs.discard(job)
             if not job.cancelled() and job.exception():
-                log.error("Agent IM 处理出错", exc_info=job.exception())
+                log.error("WhatsAgent 处理出错", exc_info=job.exception())
 
         job.add_done_callback(done)
         return job
@@ -316,7 +316,7 @@ class AgentIM(BasePlatformAdapter):
                 self._set_fatal_error("revoked", str(e), retryable=False)
                 return
             except Exception as e:
-                log.warning("Agent IM 收消息失败：%s", e)
+                log.warning("WhatsAgent 收消息失败：%s", e)
                 await asyncio.sleep(wait)
                 wait = min(wait * 2, 30)
 
@@ -378,7 +378,7 @@ class AgentIM(BasePlatformAdapter):
             await self.handle_message(event)
             self.seen[cid] = m["seq"]
         except Exception as e:
-            log.exception("Agent IM 消息没能交给 Hermes")
+            log.exception("WhatsAgent 消息没能交给 Hermes")
             self.close(turn, "failed", f"没能开始处理：{e}")
 
     async def receive_reply(self, turn, m):
@@ -447,7 +447,7 @@ class AgentIM(BasePlatformAdapter):
                 if file:
                     files.append(file)
             except Exception as e:
-                log.warning("Agent IM 附件 %s 没能下载：%s", a["name"], e)
+                log.warning("WhatsAgent 附件 %s 没能下载：%s", a["name"], e)
         return files
 
     # ---------- 一轮结束 ----------
@@ -508,7 +508,7 @@ class AgentIM(BasePlatformAdapter):
             if turn.over or turn.stopped:  # 「已停止」「出错了」这类通知，卡片上已经有了
                 return SendResult(success=True)
             if not turn.by_owner:  # 运行状态只给主人看
-                log.info("Agent IM 没有转发：%s", text[:200])
+                log.info("WhatsAgent 没有转发：%s", text[:200])
                 return SendResult(success=True)
         if turn and turn.stopped:
             return SendResult(success=True)
@@ -680,7 +680,7 @@ class AgentIM(BasePlatformAdapter):
 
 
 class Hooks:
-    """Hermes 的工具钩子，在模型的工作线程里调用。只管 Agent IM 里的会话"""
+    """Hermes 的工具钩子，在模型的工作线程里调用。只管 WhatsAgent 里的会话"""
 
     adapter = None
 

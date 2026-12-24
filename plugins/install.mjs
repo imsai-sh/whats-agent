@@ -1,5 +1,5 @@
 /**
- * 在 Gateway 所在的电脑上安装或更新 Agent IM 插件，然后配对。桌面版会自己做这些，没有桌面版时用它：
+ * 在 Gateway 所在的电脑上安装或更新 WhatsAgent 插件，然后配对。桌面版会自己做这些，没有桌面版时用它：
  *
  *     node install.mjs openclaw <站点> <Agent ID>
  *     node install.mjs hermes <站点>
@@ -73,7 +73,7 @@ async function pair() {
   return { token, name, mcp_url }
 }
 
-/** 告诉 OpenClaw 谁是主人，不然它不让主人在 Agent IM 里安排定时任务。只加这一个人，不动其他渠道的 */
+/** 告诉 OpenClaw 谁是主人，不然它不让主人在 WhatsAgent 里安排定时任务。只加这一个人，不动其他渠道的 */
 async function registerOwner() {
   const res = await fetch(account.mcp_url, {
     method: 'POST',

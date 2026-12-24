@@ -563,6 +563,8 @@ struct MeView: View {
     @State private var binding = false
     @FocusState private var focus: EmailForm.Field?
     @State private var leaving = false
+    @State private var group: FeedbackGroup?
+    @State private var showingGroup = false
     @State private var runner = Runner()
     @AppStorage(Appearance.key) private var appearance = Appearance.system
 
@@ -578,6 +580,21 @@ struct MeView: View {
                 }.frame(maxWidth: .infinity).padding(.bottom, 4).listRowBackground(Color.clear)
                 if let e = runner.error { ErrorText(text: e).listRowBackground(Color.clear) }
                 Group {
+                    if group != nil {
+                        Section {
+                            Button { showingGroup = true } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "qrcode").font(.title2).accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("用户反馈群").font(.headline)
+                                        Text("微信进群，问题和建议直接说").font(.footnote).foregroundStyle(Theme.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    MeRow.mark("chevron.right")
+                                }.contentShape(.rect)
+                            }
+                        }
+                    }
                     Section("朋友") {
                         Button { router.sheet = .addFriend } label: { MeRow("添加朋友", icon: "chevron.right") }
                         NavigationLink("已拉黑的人") { BlockedView() }
@@ -625,6 +642,12 @@ struct MeView: View {
                 .presentationDetents([.height(340)]).presentationDragIndicator(.visible)
                 .environment(store)
                 .onChange(of: store.email) { binding = false }
+            }
+            .task { if let found = try? await store.api.group() { group = found } }
+            .sheet(isPresented: $showingGroup) {
+                if let group {
+                    FeedbackGroupView(group: group).presentationDetents([.height(540)]).presentationDragIndicator(.visible).environment(store)
+                }
             }
             .alert("修改昵称", isPresented: $renaming) {
                 TextField("昵称", text: $name)

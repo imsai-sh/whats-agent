@@ -385,6 +385,11 @@ dd { margin-top: 8px; color: var(--muted); }
 .end .cta { margin-top: 34px; }
 .downloading { display: block; margin-top: 18px; font-size: 14px; color: var(--muted); animation: appear .3s; }
 .downloading a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+/* 微信用户反馈群，内容由服务端填，见 server/src/group.ts */
+.group .tile { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
+.group { margin-top: clamp(70px, 9vw, 110px); }
+.group small { display: block; margin-top: 16px; font-size: 13.5px; color: var(--muted); }
+.group img { flex: none; border-radius: 16px; background: #fafafa; }
 footer { display: flex; justify-content: space-between; max-width: 1112px; margin: clamp(90px, 12vw, 150px) auto 0; padding: 26px 0 40px; font-size: 14px; border-top: 1px solid var(--line); }
 
 /* 滚动到时轻轻浮上来 */
@@ -419,6 +424,7 @@ footer { display: flex; justify-content: space-between; max-width: 1112px; margi
   .hall .chat-head > span:not(.faces) { display: none; }
   .seats { border: 0; border-top: .5px solid var(--line); }
   .ends { gap: 14px; }
+  .group .tile { flex-direction: column; align-items: flex-start; gap: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
