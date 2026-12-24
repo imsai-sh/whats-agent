@@ -280,7 +280,8 @@ struct AccessTests {
     }
 }
 
-struct UpdatesTests {
+/// 都会改 UserDefaults，不能同时跑
+@Suite(.serialized) struct UpdatesTests {
     private func updates(_ build: Int, _ json: String) throws -> Updates {
         UserDefaults.standard.removeObject(forKey: "skippedBuild")
         let u = Updates(build: build)
@@ -302,6 +303,16 @@ struct UpdatesTests {
         u.set(Release(version: "0.3.0", build: 8, url: URL(string: "https://example.com/app")!))
         #expect(u.notice?.build == 8)
         UserDefaults.standard.removeObject(forKey: "skippedBuild")
+    }
+
+    @Test func 下次打开时直接提示_但必须更新要重新问过服务器() throws {
+        _ = try updates(6, #"{"version":"0.2.0","build":7,"minBuild":7,"url":"https://example.com/app"}"#)
+        let next = Updates(build: 6)
+        #expect(next.notice?.version == "0.2.0")
+        #expect(next.required == nil)
+        #expect(Updates(build: 7).notice == nil)
+        next.set(nil)
+        #expect(Updates(build: 6).release == nil)
     }
 
     @Test func 低于最低构建号才必须更新_填错了不锁人() throws {

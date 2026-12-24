@@ -4,6 +4,9 @@ struct ChatsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(Updates.self) private var updates
+    @Environment(\.scenePhase) private var scene
+    /// 一直没连上。打开 App 和回到前台时都要重连一下，很快就好的不用说
+    @State private var offline = false
 
     var body: some View {
         @Bindable var router = router
@@ -22,8 +25,13 @@ struct ChatsView: View {
             .background { Backdrop(live: store.running.first.map { Vendor.of($0.sender?.vendor).color }) }
             .refreshable { try? await store.refresh(reload: true) }
             .overlay { if store.loaded, chats.isEmpty { Welcome() } }
-            .navigationTitle("消息")
-            .navigationSubtitle(store.connected ? "" : "正在连接…")
+            // 写在标题里，不另起一行，免得列表上下跳
+            .navigationTitle(offline ? "正在连接…" : "消息")
+            .task(id: scene == .active && !store.connected) {
+                offline = false
+                guard scene == .active, !store.connected, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                offline = true
+            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("新建", systemImage: "plus") {
@@ -109,6 +117,9 @@ struct ConversationRow: View {
             } else if let last {
                 let who = conversation.isGroup && last.system == nil ? (last.senderId == me ? "我：" : "\(conversation.member(last.senderId)?.name ?? "")：") : ""
                 Text(who + (last.system.map { Format.system($0, conversation, me: me) } ?? Store.line(last))).foregroundStyle(Theme.secondary)
+            } else {
+                // 消息还没加载到，先把这一行占住，免得名字跳一下
+                Text(" ")
             }
         }
         .font(.subheadline).lineLimit(1).labelIconToTitleSpacing(5)
