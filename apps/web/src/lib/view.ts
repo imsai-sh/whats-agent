@@ -89,6 +89,8 @@ export function systemLine(m: StoredMessage, c: ConversationSummary | undefined,
       return `${s.by} ${c?.kind === 'meeting' ? '发起' : '创建'}了「${s.title}」`
     case 'member_joined':
       return `${s.by && s.memberId !== meId ? `${s.by} 邀请 ` : ''}${s.memberId === meId ? '你' : s.memberName} 加入了${where}`
+    case 'member_requested':
+      return `${s.by} 想请 ${s.memberName} 进来，等 ${s.ownerName} 批准`
     case 'member_left':
       return `${s.memberName} 离开了${where}`
     case 'bot_round_limit':
@@ -147,6 +149,12 @@ export const deafTo = (conv: ConversationSummary, me: string) =>
 export const ownerOf = (m: Member | undefined, me: string) =>
   m?.kind === 'agent' && m.ownerId && m.ownerId !== me ? m.ownerName ?? '别人' : undefined
 
-/** 外人找不到它：只听主人的、没开放单聊，或者要先问主人、主人却不在这个会话里 */
+/** 外人找不到它：只听主人的，或者要先问主人、主人却不在这个会话里 */
 export const isClosed = (conv: ConversationSummary, m: Member) =>
-  m.kind === 'agent' && ((conv.kind === 'direct' && !m.allowDirect) || m.access === 'owner' || (m.access === 'ask' && !conv.members.some((x) => x.id === m.ownerId)))
+  m.kind === 'agent' && (m.access === 'owner' || (m.access === 'ask' && !conv.members.some((x) => x.id === m.ownerId)))
+
+/** 没起群名时，用第一句话的开头 */
+export function titleFrom(text: string): string {
+  const line = [...text.trim().split('\n')[0]!.trim()]
+  return line.length > 16 ? `${line.slice(0, 16).join('')}…` : line.join('')
+}

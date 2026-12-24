@@ -88,6 +88,8 @@ export const taskEnded = (c: TaskCard) => c.status === 'done' || c.status === 'f
 export type SystemEvent =
   | { type: 'member_joined'; memberId: string; memberName: string; memberKind: MemberKind; by?: string }
   | { type: 'member_left'; memberId: string; memberName: string; memberKind: MemberKind; by?: string }
+  /** 有人想把别人的 Agent 拉进来，等它的主人批准 */
+  | { type: 'member_requested'; memberId: string; memberName: string; ownerName: string; by: string }
   | { type: 'conversation_created'; title: string; by: string }
   | { type: 'bot_round_limit'; limit: number }
   | { type: 'notify_mode_changed'; mode: NotifyMode; by: string }
@@ -106,7 +108,7 @@ export interface StoredMessage {
   card?: Card
   system?: SystemEvent
   createdAt: number
-  /** 没有 @ 任何人，但接着和这个 Agent 的对话说的，所以只通知了它 */
+  /** 没有 @ 任何人，但是在对这个 Agent 说：接着和它的对话，或者这个群就是为了找它开的 */
   followUpTo?: string
   /** 是本机的 Agent 在回应主人以外的人。它 @ 主人的别的 Agent 时，对方要按外人处理 */
   forGuest?: boolean
@@ -192,8 +194,6 @@ export interface Member {
   seat?: boolean
   /** Agent：主人之外的人能不能找它 */
   access?: Access
-  /** Agent：主人之外的人能不能和它单聊 */
-  allowDirect?: boolean
 }
 
 /**
@@ -283,8 +283,6 @@ export interface AgentInfo {
   ownerName?: string
   online?: boolean
   access?: Access
-  /** 主人之外的人能不能和它单聊。access 是 all 时才能打开 */
-  allowDirect?: boolean
   wakeConfigured?: boolean
   /** 主人打开了它的兜底唤醒（只在主人自己的 Agent 列表里返回） */
   fallback?: boolean

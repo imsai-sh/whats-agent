@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { ACCESS, defaultAccess, isBridge, type Access, type AgentInfo } from '@agent-im/protocol'
 import type { ChatClient } from '../lib/client.ts'
-import { Switch, useAsync } from './ui.tsx'
+import { useAsync } from './ui.tsx'
 
 /** 「谁可以找它」：主人之外的人和他们的 Agent，能不能叫动我的 Bot */
 
@@ -52,9 +52,6 @@ export function AccessSettings({ client, agent }: { client: ChatClient; agent: A
           </label>
         ))}
       </fieldset>
-      <Switch label="允许别人单聊" checked={!!agent.allowDirect} disabled={busy || value !== 'all'}
-        hint={value === 'all' ? '别人可以直接给它发消息，会用掉你的额度。你看不到他们聊了什么。' : '先选「群里的人都可以」才能打开。'}
-        onChange={(on) => void run(() => client.setAllowDirect(agent.id, on))} />
       {error && <div className="form-error" role="alert">{error}</div>}
     </section>
   )

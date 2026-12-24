@@ -3,7 +3,7 @@ import type { AgentInfo, ConversationSummary, Invite, JoinRequest, NotifyMode } 
 import { encode } from 'uqr'
 import type { ChatClient } from '../lib/client.ts'
 import { listItems } from '../lib/conversationList.ts'
-import { localOnly, NOTIFY_MODES, useClientState, usePeopleSearch } from '../lib/view.ts'
+import { localOnly, NOTIFY_MODES, titleFrom, useClientState, usePeopleSearch } from '../lib/view.ts'
 import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
 import { Icon, Modal, useAsync, useCopy } from './ui.tsx'
 
@@ -154,7 +154,7 @@ function PeoplePicker({ client, exclude, picked, onChange }: {
 
   const rows = listItems(state, client.me.id, q, users).filter((r) => !r.conversation || r.conversation.kind === 'direct')
   const mine = rows.filter((r) => r.bot && !r.bot.setupPending && !exclude?.has(r.id))
-  const contacts = rows.filter((r) => !r.bot && !r.theirs)
+  const contacts = rows.filter((r) => !r.bot)
   const on = (id: string) => picked.some((p) => p.id === id)
   const row = (p: Pick, sub?: string, children?: ReactNode) => (
     <PickRow key={p.id} p={p} on={on(p.id)} sub={sub} children={children}
@@ -248,22 +248,19 @@ export function NewGroupDialog({ client, initial, onClose, onCreated }: {
   client: ChatClient
   initial: Pick[]
   onClose: () => void
-  onCreated: (id: string) => void
+  /** first：建好就发进去的第一句话 */
+  onCreated: (id: string, first: string) => void
 }) {
   const [title, setTitle] = useState('')
+  const [first, setFirst] = useState('')
   const [picked, setPicked] = useState<Pick[]>(initial)
   const [mode, setMode] = useState<NotifyMode>('all')
-  const [notice, setNotice] = useState('')
   const { busy, error, run } = useAsync()
 
   async function create() {
     const members = picked.map((p) => ({ id: p.id, kind: p.kind }))
-    const r = await run(() => client.createConversation('group', members, { title: title.trim() || undefined, notifyMode: mode }))
-    if (!r) return
-    if (r.pending.length) {
-      setNotice(`已创建，${r.pending.map((x) => x.agentName).join('、')} 需要主人批准后才会加入`)
-      setTimeout(() => onCreated(r.conversation.id), 1500)
-    } else onCreated(r.conversation.id)
+    const r = await run(() => client.createConversation('group', members, { title: title.trim() || titleFrom(first) || undefined, notifyMode: mode }))
+    if (r) onCreated(r.conversation.id, first.trim())
   }
 
   return (
@@ -271,11 +268,11 @@ export function NewGroupDialog({ client, initial, onClose, onCreated }: {
       <input className="input" placeholder="群名称（可不填）" aria-label="群名称" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} />
       <PeoplePicker client={client} picked={picked} onChange={setPicked} />
       {picked.some((p) => p.kind === 'agent') && <NotifyModePicker value={mode} onChange={setMode} />}
+      <textarea className="input first-line" rows={2} placeholder="第一句话（可不填），建好就发" aria-label="第一句话" value={first} onChange={(e) => setFirst(e.target.value)} />
       {error && <div className="form-error" role="alert">{error}</div>}
-      {notice && <div className="form-ok" role="status">{notice}</div>}
       <div className="modal-actions">
         <button className="btn ghost" onClick={onClose}>取消</button>
-        <button className="btn" disabled={busy || !!notice || !picked.length} onClick={() => void create()}>创建</button>
+        <button className="btn" disabled={busy || !picked.length} onClick={() => void create()}>创建</button>
       </div>
     </Modal>
   )

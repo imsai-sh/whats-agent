@@ -13,7 +13,7 @@ import { closeCards } from './cards.ts'
 import { getAgent, getConversation, getMembers, getUser, humansOf, isMember, isOnline, type ConversationRow, type Sql, type Tx } from './db.ts'
 import { inboxKey } from './inbox.ts'
 import { meetingInfo } from './meetings.ts'
-import { append } from './messages.ts'
+import { append, catchUp } from './messages.ts'
 import { checkNotBlocked } from './safety.ts'
 
 export interface NewMember {
@@ -40,16 +40,27 @@ export async function createConversation(
   creatorId: string,
   input: { kind: ConversationKind; title?: string; notifyMode?: NotifyMode; members: NewMember[] },
 ): Promise<{ id: string; pending: JoinRequest[] }> {
-  const others = input.members.filter((m) => m.id !== creatorId)
+  let others = input.members.filter((m) => m.id !== creatorId)
+  let kind = input.kind
   let directKey: string | null = null
   let title = input.title?.trim() || '新群聊'
   if (input.kind === 'direct') {
     const other = others[0]
     if (!other || others.length !== 1) throw new HttpError(400, 'invalid_members', '私聊只能有一个对象')
-    if (other.kind === 'agent') await checkDirect(tx, creatorId, other.id)
-    if (other.kind === 'human') await checkNotBlocked(tx, creatorId, other.id)
     directKey = [creatorId, other.id].sort().join(':')
     title = await memberName(tx, other)
+    if (other.kind === 'human') await checkNotBlocked(tx, creatorId, other.id)
+    else {
+      const agent = await getAgent(tx, other.id)
+      if (!agent) throw new HttpError(404, 'agent_not_found', '找不到这个 Agent')
+      if (agent.owner_id !== creatorId) {
+        // 私信别人的 Bot，就是开一个有它主人在的群。同一个人找同一个 Bot 只开一个
+        await checkNotBlocked(tx, creatorId, agent.owner_id)
+        kind = 'group'
+        title = `${title} · ${await userName(tx, creatorId)}`
+        others = [{ id: agent.owner_id, kind: 'human' }, other]
+      }
+    }
   }
 
   const id = randomId('c_', 12)
@@ -57,32 +68,35 @@ export async function createConversation(
   const created = await tx.run(
     `INSERT INTO conversations (id, kind, title, direct_key, created_by, created_at, last_at, notify_mode) VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
      ON CONFLICT (direct_key) DO NOTHING`,
-    [id, input.kind, title.slice(0, 60), directKey, creatorId, t, (input.kind === 'group' && input.notifyMode) || 'all'],
+    [id, kind, title.slice(0, 60), directKey, creatorId, t, (kind === 'group' && input.notifyMode) || 'all'],
   )
   if (!created) {
-    // 两个人之间只有一个私聊：已有就直接复用，谁退出过就再加回来
+    // 已有就直接复用，谁退出过就再加回来
     const existing: string = (await tx.one('SELECT id FROM conversations WHERE direct_key = $1', [directKey]))!.id
-    for (const m of [{ id: creatorId, kind: 'human' as const }, others[0]!]) await insertMember(tx, existing, m, creatorId)
-    return { id: existing, pending: [] }
+    const me = { id: creatorId, kind: 'human' as const }
+    if (kind === 'direct') {
+      for (const m of [me, others[0]!]) await insertMember(tx, existing, m, creatorId)
+      return { id: existing, pending: [] }
+    }
+    if (await join(app, tx, existing, me, creatorId)) await broadcastMember(app, tx, existing, creatorId)
+    return { id: existing, pending: await addMembers(app, tx, creatorId, existing, others) }
   }
 
   await insertMember(tx, id, { id: creatorId, kind: 'human' }, creatorId)
   await appendSystem(app, tx, id, { type: 'conversation_created', title: title.slice(0, 60), by: await userName(tx, creatorId) })
-  const pending: JoinRequest[] = []
-  for (const m of others) {
-    const { request } = await addMember(app, tx, creatorId, id, m)
-    if (request) pending.push(request)
-  }
+  const pending = await addMembers(app, tx, creatorId, id, others)
   await broadcast(app, tx, id)
   return { id, pending }
 }
 
-/** 自己的 Agent 随时能单聊；别人的要主人开了才行 */
-async function checkDirect(sql: Sql, userId: string, agentId: string) {
-  const agent = await getAgent(sql, agentId)
-  if (agent?.owner_id === userId) return
-  if (!agent?.allow_direct) throw new HttpError(403, 'direct_closed', '它的主人没有开放单聊，可以把它拉进群')
-  await checkNotBlocked(sql, userId, agent.owner_id)
+/** 返回还要等主人批准的 */
+async function addMembers(app: App, tx: Tx, actorId: string, conversationId: string, members: NewMember[]): Promise<JoinRequest[]> {
+  const pending: JoinRequest[] = []
+  for (const m of members) {
+    const { request } = await addMember(app, tx, actorId, conversationId, m)
+    if (request) pending.push(request)
+  }
+  return pending
 }
 
 /** 进来之前的消息不算未读 */
@@ -104,7 +118,7 @@ export async function join(app: App, tx: Tx, conversationId: string, m: NewMembe
   return true
 }
 
-/** 加成员：人类、自己的 Agent 直接加入；别人的 Agent 进群要生成入群申请，由它的主人批准 */
+/** 加成员：人类、自己的 Agent 直接加入；别人的 Agent 生成入群申请，由它的主人批准 */
 export async function addMember(app: App, tx: Tx, actorId: string, conversationId: string, m: NewMember): Promise<{ added?: boolean; request?: JoinRequest }> {
   const conv = await memberConversation(tx, conversationId, actorId)
   if (conv.kind === 'meeting') throw new HttpError(400, 'invalid', '会议不能直接拉人，请把会议号发给对方')
@@ -119,8 +133,7 @@ export async function addMember(app: App, tx: Tx, actorId: string, conversationI
     const agent = await getAgent(tx, m.id)
     if (!agent) throw new HttpError(404, 'agent_not_found', '找不到这个 Agent')
     if (!agent.activated_at) throw notReady()
-    if (conv.kind === 'direct') await checkDirect(tx, actorId, agent.id)
-    else if (agent.owner_id !== actorId) return { request: await requestJoin(app, tx, conversationId, agent.id, agent.owner_id, actorId) }
+    if (agent.owner_id !== actorId) return { request: await requestJoin(app, tx, conversationId, agent.id, agent.owner_id, actorId) }
   }
   const added = await join(app, tx, conversationId, m, actorId)
   if (added) await broadcastMember(app, tx, conversationId, m.id)
@@ -298,6 +311,13 @@ async function requestJoin(app: App, tx: Tx, conversationId: string, agentId: st
       "INSERT INTO join_requests (id, conversation_id, agent_id, requested_by, owner_id, status, created_at) VALUES ($1, $2, $3, $4, $5, 'pending', $6)",
       [id, conversationId, agentId, requestedBy, ownerId, now()],
     )
+    await appendSystem(app, tx, conversationId, {
+      type: 'member_requested',
+      memberId: agentId,
+      memberName: await memberName(tx, { id: agentId, kind: 'agent' }),
+      ownerName: await userName(tx, ownerId),
+      by: await userName(tx, requestedBy),
+    })
   }
   const request = (await tx.one<JoinRequest & Record<string, unknown>>(`${JOIN_REQUEST} WHERE j.id = $1`, [id]))!
   tx.after(() => app.live.push([ownerId], { type: 'join_request', request }))
@@ -313,6 +333,9 @@ export async function decideJoinRequest(app: App, tx: Tx, ownerId: string, id: s
   if (row.status !== 'pending') throw new HttpError(409, 'already_decided', '这个申请已经处理过了')
   if (approve && !(await getAgent(tx, row.agent_id))?.activated_at) throw notReady()
   await tx.run('UPDATE join_requests SET status = $2, decided_at = $3 WHERE id = $1', [id, approve ? 'approved' : 'rejected', now()])
-  if (approve && (await join(app, tx, row.conversation_id, { id: row.agent_id, kind: 'agent' }, ownerId))) await broadcastMember(app, tx, row.conversation_id, row.agent_id)
+  if (approve && (await join(app, tx, row.conversation_id, { id: row.agent_id, kind: 'agent' }, ownerId))) {
+    await broadcastMember(app, tx, row.conversation_id, row.agent_id)
+    await catchUp(app, tx, row.conversation_id, row.agent_id, row.requested_by, row.created_at)
+  }
   return (await tx.one<JoinRequest & Record<string, unknown>>(`${JOIN_REQUEST} WHERE j.id = $1`, [id]))!
 }

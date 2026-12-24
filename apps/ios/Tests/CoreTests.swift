@@ -224,37 +224,10 @@ struct ContactTests {
     }
 }
 
-struct PlayTests {
-    private func bot(_ id: String, _ vendor: String, online: Bool = true) -> Agent {
-        Agent(id: id, name: id, vendor: vendor, ownerId: "me", online: online, createdAt: 0)
-    }
-
-    @Test func 玩法替人挑好谁来做() {
-        let bots = [bot("旧", "claude", online: false), bot("甲", "claude"), bot("乙", "codex"), bot("丙", "muse")]
-        #expect(Plan.suggest(.ask, bots).map(\.id) == ["甲", "乙", "丙"])
-        #expect(Plan.suggest(.check, bots).map(\.role) == ["来做", "来查"])
-        #expect(Plan.suggest(.computers, bots).map(\.id) == ["甲", "旧"])
-        #expect(Plan.suggest(.friends, bots).map(\.id) == ["甲"])
-        #expect(Plan.suggest(.check, []).map(\.who) == [.missing("claude"), .missing("codex")])
-        #expect(Plan.suggest(.computers, [bot("甲", "claude")]).last?.who == .computer)
-        #expect(Plan.suggest(nil, []).map(\.who) == [.missing(nil)])
-    }
-
-    @Test func 自己写的内容不会被示例盖掉() {
-        var p = Plan()
-        p.choose(.ask)
-        #expect(p.text == Play.ask.text)
-        p.choose(.check)
-        #expect(p.text == Play.check.text)
-        p.text = "自己写的"
-        p.choose(.ask)
-        #expect(p.play == .ask && p.text == "自己写的")
-    }
-
-    @Test func 一个做一个查只点第一个的名() {
-        #expect(Plan(play: .check, text: " 改首页 ").opening(["甲", "乙"]) == ("改首页", "@甲 改首页\n做完请 乙 检查，有问题就接着改，直到它说没问题。"))
-        #expect(Plan(play: .ask, text: Play.ask.text).opening(["甲"]).title == "几家一起答")
-        #expect(Plan(text: String(repeating: "长", count: 20)).opening([]).title.count == 17)
+struct TitleTests {
+    @Test func 没起群名时用第一句话的开头() {
+        #expect(Format.title(from: " 改首页 \n顺便看看登录") == "改首页")
+        #expect(Format.title(from: String(repeating: "长", count: 20)) == String(repeating: "长", count: 16) + "…")
     }
 }
 
@@ -280,14 +253,6 @@ struct AccessTests {
         #expect(c.unreached(by: said(by: "友", [])).bots.isEmpty)
         #expect(c.unreached(by: said(by: "友", ["a"], [Delivery(agentId: "a", status: "pending")])).bots.isEmpty)
         #expect(c.deaf(to: "友").map(\.id) == ["a"] && c.deaf(to: "me").isEmpty)
-    }
-
-    @Test func 单聊要主人开了才收得到() {
-        func chat(_ open: Bool) -> Conversation {
-            let bot = Member(id: "a", kind: .agent, name: "Claude", ownerId: "me", vendor: "claude", access: "all", allowDirect: open)
-            return Conversation(id: "c", kind: "direct", title: "", notifyMode: "all", members: [friend, bot], lastSeq: 1, lastAt: 0, readSeq: 0)
-        }
-        #expect(chat(true).deaf(to: "友").isEmpty && chat(false).deaf(to: "友").map(\.id) == ["a"])
     }
 }
 

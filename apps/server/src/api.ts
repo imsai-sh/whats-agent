@@ -6,7 +6,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie } from 'hono/cookie'
 import { stream } from 'hono/streaming'
 import type { WebSocket } from 'ws'
-import { setAccess, setAllowDirect } from './access.ts'
+import { setAccess } from './access.ts'
 import { cleanName, createSession, deleteSession, publicUser, renameUser, userFromSession } from './accounts.ts'
 import { activateAgent, bindAgent, createPairing, getUsablePairing, ownAgent, pairingPrompt, renameAgent, revokeAgent, setOrcaWebhook } from './agents.ts'
 import { HttpError, type App } from './app.ts'
@@ -332,9 +332,8 @@ export function createApi(app: App) {
   api.patch('/agents/:id', async (c) => {
     const b = await body(c)
     const [me, id] = [c.var.user.id, c.req.param('id')]
-    if ((b.access === undefined && b.allowDirect === undefined) || b.name !== undefined) await renameAgent(app, me, id, b.name)
+    if (b.access === undefined || b.name !== undefined) await renameAgent(app, me, id, b.name)
     if (b.access !== undefined) await setAccess(app, me, id, b.access, b.blocked ? { conversationId: String(b.blocked.conversationId), seq: seqOf(b.blocked.seq) } : undefined)
-    if (b.allowDirect !== undefined) await setAllowDirect(app, me, id, b.allowDirect === true)
     return c.json({ ok: true })
   })
 

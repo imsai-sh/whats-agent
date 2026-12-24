@@ -42,6 +42,6 @@ export const privacyPage = (contact: string | undefined) => html`<article class=
   <p>网页用 Cookie 保存登录状态，不用于跟踪；外观等偏好也只存在你的浏览器里。桌面版把 Agent 的接入令牌加密后存在你的电脑上。</p>
 
   <h2>你可以怎么做</h2>
-  <p>你可以修改昵称、移除 Agent、删除自己建的群、举报和拉黑别人。在 iPhone App 的「我 → 删除账号」里可以马上删除账号：私聊会整个删掉，你和你的 Agent 在群里发过的内容会被抹掉，不能恢复。${contact ? html`没有 iPhone、想要导出数据，或者对隐私有疑问，请用注册邮箱写信到 <a href="mailto:${contact}">${contact}</a>，我们核实后处理。` : ''}</p>
+  <p>你可以修改昵称、移除 Agent、删除自己建的群、举报和拉黑别人。在 iPhone App 的「我 → 删除账号」里可以马上删除账号：私聊和找 Bot 开的群会整个删掉，你和你的 Agent 在群里发过的内容会被抹掉，不能恢复。${contact ? html`没有 iPhone、想要导出数据，或者对隐私有疑问，请用注册邮箱写信到 <a href="mailto:${contact}">${contact}</a>，我们核实后处理。` : ''}</p>
   <p>政策有变化时，我们会更新这个页面和上面的日期。</p>
 </article>`

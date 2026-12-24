@@ -19,6 +19,12 @@ enum Format {
         Date(timeIntervalSince1970: ms / 1000).formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh-Hans")))
     }
 
+    /// 没起群名时，用第一句话的开头
+    static func title(from text: String) -> String {
+        let line = (text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").first ?? "").trimmingCharacters(in: .whitespaces)
+        return line.count > 16 ? line.prefix(16) + "…" : line
+    }
+
     /// 会话列表里的时间
     static func listTime(_ ms: Double) -> String {
         let d = date(ms)
@@ -47,6 +53,7 @@ enum Format {
         switch s.type {
         case "conversation_created": return "\(s.by ?? "") 创建了「\(s.title ?? "")」"
         case "member_joined": return "\(s.by.map { s.memberId == me ? "" : "\($0) 邀请 " } ?? "")\(who) 加入了\(place)"
+        case "member_requested": return "\(s.by ?? "") 想请 \(who) 进来，等 \(s.ownerName ?? "主人") 批准"
         case "member_left": return "\(who) 离开了\(place)"
         case "meeting_ended": return "\(s.by ?? "") 结束了会议"
         case "bot_round_limit": return "Bot 之间已连续对话 \(s.limit ?? 0) 条，先停下来，有人发言后再继续"

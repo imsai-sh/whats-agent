@@ -3,7 +3,7 @@ import { DAY, now, type App } from './app.ts'
 import { getMembers, humansOf, isOnline, json, type Tx } from './db.ts'
 
 /** 积压太久的消息不再投递：Agent 隔很久才上线时，不该再去执行一周前的要求 */
-const INBOX_TTL = 7 * DAY
+export const INBOX_TTL = 7 * DAY
 const PAGE = 50
 
 /** 收件箱里还没确认、也没过期的 */

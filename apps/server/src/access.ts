@@ -1,4 +1,4 @@
-import { ACCESS, defaultAccess, isBridge, isFromOutsider, type Access, type DecisionCard, type StoredMessage } from '@agent-im/protocol'
+import { ACCESS, isBridge, isFromOutsider, type Access, type DecisionCard, type StoredMessage } from '@agent-im/protocol'
 import { HttpError, now, type App } from './app.ts'
 import { ownAgent } from './agents.ts'
 import { cardId, clip, openCards, settle, type CardRow } from './cards.ts'
@@ -92,19 +92,10 @@ export async function setAccess(app: App, ownerId: string, agentId: string, inpu
     const members = await getMembers(tx, blocked.conversationId)
     const me = members.find((m) => m.id === agentId)
     const [message] = await getMany(tx, [blocked])
-    const waiting = message?.body && me && message.mentions.includes(agentId) && isFromOutsider(message, members.find((m) => m.id === message.senderId), me)
+    const waiting = message?.body && me && (message.mentions.includes(agentId) || message.followUpTo === agentId) && isFromOutsider(message, members.find((m) => m.id === message.senderId), me)
     if (!waiting || message.deliveries?.some((d) => d.agentId === agentId)) return
     if (access === 'all') await notifyAgent(app, tx, blocked.conversationId, blocked.seq, agentId)
     else await askGuest(app, tx, members, me, message)
-  })
-}
-
-/** 主人决定别人能不能和它单聊。已有的单聊留着，关掉后说的话不再送给它 */
-export async function setAllowDirect(app: App, ownerId: string, agentId: string, allow: boolean) {
-  const agent = await ownAgent(app, ownerId, agentId)
-  if (allow && (agent.access ?? defaultAccess(agent.vendor)) !== 'all') throw new HttpError(400, 'invalid_access', '先把「谁可以找它」改成「群里的人都可以」')
-  await app.db.tx(async (tx) => {
-    if (await tx.run('UPDATE agents SET allow_direct = $2 WHERE id = $1 AND allow_direct <> $2 AND revoked_at IS NULL', [agentId, allow])) await announce(app, tx, ownerId, agentId)
   })
 }
 
@@ -128,13 +119,7 @@ async function dropGuests(tx: Tx, agentId: string) {
 }
 
 async function storeAccess(app: App, tx: Tx, ownerId: string, agentId: string, access: Access) {
-  // 单聊里没有主人，没法先问他，所以不再是谁都能找时，单聊也一起关掉
-  if (!(await tx.run("UPDATE agents SET access = $2, allow_direct = allow_direct AND $2 = 'all' WHERE id = $1 AND access IS DISTINCT FROM $2 AND revoked_at IS NULL", [agentId, access]))) return
-  await announce(app, tx, ownerId, agentId)
-}
-
-/** 设置变了，告诉主人和跟它在同一个会话里的人 */
-async function announce(app: App, tx: Tx, ownerId: string, agentId: string) {
+  if (!(await tx.run('UPDATE agents SET access = $2 WHERE id = $1 AND access IS DISTINCT FROM $2 AND revoked_at IS NULL', [agentId, access]))) return
   const joined = await tx.query('SELECT conversation_id AS id FROM members WHERE member_id = $1 ORDER BY conversation_id', [agentId])
   for (const c of joined) await broadcastMember(app, tx, c.id, agentId)
   tx.after(() => app.live.push([ownerId], { type: 'agents_changed' }))

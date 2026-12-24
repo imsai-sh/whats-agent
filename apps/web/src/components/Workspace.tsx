@@ -1,22 +1,21 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { REPO, WAKERS, type DesktopChannel, type Member, type MemberKind, type Theme, type Vendor } from '@agent-im/protocol'
+import { REPO, WAKERS, type DesktopChannel, type Member, type MemberKind, type Theme } from '@agent-im/protocol'
 import { withOpenCards, type ChatClient, type State } from '../lib/client.ts'
 import { APP_NAME, connectLocal, desktop, desktopOutdated, useDesktopUpdate, useLocalAgents, type FoundAgent } from '../lib/desktop.ts'
 import { groupRows, listItems, type ListItem } from '../lib/conversationList.ts'
 import { isFloor } from '../lib/room.ts'
-import { applyTheme, fmtTime, getTheme, ownerOf, preview, useClientState, usePeopleSearch } from '../lib/view.ts'
-import { Avatar, BotTag, VENDOR_LABEL } from './Avatar.tsx'
+import { applyTheme, fmtTime, getTheme, preview, useClientState, usePeopleSearch } from '../lib/view.ts'
+import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
 import { Chat } from './Chat.tsx'
 import { ContactList, ContactPane, REQUESTS } from './Contacts.tsx'
 import { BotSettings } from './BotSettings.tsx'
 import { FallbackWake } from './FallbackWake.tsx'
 import { FeedbackGroup, useFeedbackGroup } from './FeedbackGroup.tsx'
 import { ConnectAgentDialog } from './Connect.tsx'
-import { AddFriendDialog, InviteDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
+import { AddFriendDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
 import { AddMachine } from './Machines.tsx'
 import { MeetingHome } from './Meeting.tsx'
 import { Boundary } from './Boundary.tsx'
-import { NO_PLAN, Start } from './Start.tsx'
 import { below, Icon, Logo, MachineTag, MenuItem, Popover, useAsync, useCopy, type IconName, type Point } from './ui.tsx'
 
 /** 3D 部分体积大，点开「现场」才加载 */
@@ -25,7 +24,7 @@ const Live = lazy(loadLive)
 
 type Tab = 'chats' | 'live' | 'meetings' | 'contacts'
 /** 手机上每进一层压一条历史，记下打开的是哪一个 */
-type Layer = { chat?: string; meeting?: string; contact?: string; live?: string; home?: boolean }
+type Layer = { chat?: string; meeting?: string; contact?: string; live?: string }
 const layer = (): Layer => history.state ?? {}
 const tabOf = (l: Layer): Tab => (l.live ? 'live' : l.contact ? 'contacts' : l.meeting ? 'meetings' : 'chats')
 
@@ -59,13 +58,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [contact, setContact] = useState<string | null>(start.contact ?? null)
   const [floor, setFloor] = useState<string | null>(start.live ?? null)
   const [popup, setPopup] = useState<Popup | null>(null)
-  /** home：从首页去接入的，接好后回到首页接着写 */
-  const [connecting, setConnecting] = useState<{ vendor?: Vendor; home?: boolean } | null>(null)
+  const [connecting, setConnecting] = useState(false)
   const [addingFriend, setAddingFriend] = useState(false)
-  /** 邀请进哪个群 */
-  const [inviting, setInviting] = useState<string | null>(null)
-  const [home, setHome] = useState(!!start.home)
-  const [plan, setPlan] = useState(NO_PLAN)
   const [adding, setAdding] = useState(!!start.addServer)
   const [grouping, setGrouping] = useState<Pick[] | null>(null)
   const [settings, setSettings] = useState<string | null>(null)
@@ -90,8 +84,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       setMeeting(l.meeting ?? null)
       setContact(l.contact ?? null)
       setFloor(l.live ?? null)
-      setHome(!!l.home)
-      if (l.chat || l.meeting || l.contact || l.live || l.home) setTab(tabOf(l))
+      if (l.chat || l.meeting || l.contact || l.live) setTab(tabOf(l))
     }
     const key = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey)) return
@@ -123,13 +116,12 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
 
   useEffect(() => {
     if (state.conversations.some((c) => c.id === active)) return
-    // 还没拉过群的，先看看能让 Agent 做什么，不要对着一个空的私聊
+    // 还没拉过群的，先告诉他可以建群，不要对着一个空的私聊
     const fresh = !state.conversations.some((c) => c.kind === 'group')
-    if (!narrow && fresh) setHome(true)
     setActive(narrow || fresh ? null : chats.find((r) => r.conversation)?.conversation?.id ?? null)
   }, [state.conversations, chats, active, narrow])
 
-  const activeConv = tab === 'chats' && home ? undefined : state.conversations.find((c) => c.id === (tab === 'meetings' ? meeting : active))
+  const activeConv = state.conversations.find((c) => c.id === (tab === 'meetings' ? meeting : active))
   const count = (wanted: boolean) => state.conversations.reduce((n, c) => n + (!!c.meeting === wanted ? client.unread(c) : 0), 0)
   const [unread, meetingUnread] = [count(false), count(true)]
   useEffect(() => {
@@ -145,10 +137,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
     const inMeeting = isMeeting(client, id)
     setTab(inMeeting ? 'meetings' : 'chats')
     const to: Layer = inMeeting ? { meeting: id } : { chat: id }
-    // 从首页建好群后，返回时直接回列表
-    if (narrow && layer().home) history.replaceState(to, '')
-    else if (narrow && (inMeeting ? meeting : active) !== id) history.pushState(to, '')
-    setHome(false)
+    if (narrow && (inMeeting ? meeting : active) !== id) history.pushState(to, '')
     if (inMeeting) setMeeting(id)
     else setActive(id)
   }
@@ -173,21 +162,10 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
     setFloor(null)
   }
 
-  function openHome() {
-    setQuery('')
-    setError('')
-    setPopup(null)
-    setTab('chats')
-    if (narrow && !home) history.pushState({ home: true } satisfies Layer, '')
-    setHome(true)
-  }
-
-  /** 首页建好了群：把第一句话发进去，没发成就留在输入框里 */
-  function startGroup(id: string, text: string, friends: boolean) {
-    setPlan(NO_PLAN)
+  /** 群建好了：把第一句话发进去，没发成就留在输入框里 */
+  function openGroup(id: string, first: string) {
     select(id)
-    if (friends) setInviting(id)
-    client.send(id, text).catch(() => setDrafts((d) => ({ ...d, [id]: text })))
+    if (first) client.send(id, first).catch(() => setDrafts((d) => ({ ...d, [id]: first })))
   }
 
   function openFallback() {
@@ -220,9 +198,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
 
   /** 本机的 Agent 接好了，直接打开和它的私聊 */
   async function openAgent(id: string, note?: string) {
-    const stay = connecting?.home
-    setConnecting(null)
-    if (!stay) await open({ id, bot: client.getState().agents.find((a) => a.id === id) })
+    setConnecting(false)
+    await open({ id, bot: client.getState().agents.find((a) => a.id === id) })
     if (note) setError(note)
   }
 
@@ -242,8 +219,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
 
   const back = () => {
     const l = layer()
-    if (l.chat || l.meeting || l.contact || l.live || l.home) return history.back()
-    setHome(false)
+    if (l.chat || l.meeting || l.contact || l.live) return history.back()
     setActive(null)
     setMeeting(null)
     setContact(null)
@@ -251,9 +227,12 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   }
 
   const bot = state.agents.find((a) => a.id === settings)
-  const inviteTo = state.conversations.find((c) => c.id === inviting)
   const profile = contact && contact !== REQUESTS ? all.find((r) => r.id === contact) : undefined
-  const detail = tab === 'live' ? !!floor : tab !== 'contacts' ? !!activeConv || (tab === 'chats' && home) : !!profile || contact === REQUESTS
+  const detail = tab === 'live' ? !!floor : tab !== 'contacts' ? !!activeConv : !!profile || contact === REQUESTS
+  /** 新用户的第一步：没有 Bot 就先接一个，有了就建群 */
+  const firstStep = state.agents.length
+    ? <button className="btn" onClick={() => setGrouping([])}>创建群聊</button>
+    : <button className="btn" onClick={() => setConnecting(true)}>接入第一个 Bot</button>
   const item = (row: ListItem, enter?: (id: string) => void) => (
     <ConvItem key={row.id} row={row} client={client} state={state} pinned={pins.has(row.id)}
       active={!!row.conversation && row.conversation.id === (tab === 'live' ? floor : activeConv?.id) && tab !== 'contacts'}
@@ -309,7 +288,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
               {!chats.length && (
                 <div className="empty-list">
                   <p>还没有会话</p>
-                  <button className="btn small" onClick={openHome}>拉第一个群</button>
+                  {narrow && firstStep}
                 </div>
               )}
             </>
@@ -375,17 +354,19 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
             {!narrow && <MeetingHome client={client} onOpen={select} />}
           </div>
         ) : (
-          <Start client={client} plan={plan} onPlan={setPlan} onBack={back} onStart={startGroup}
-            onConnect={(vendor) => setConnecting({ home: true, ...(vendor ? { vendor } : {}) })} />
+          <div className="placeholder">
+            <Icon name="chat" size={44} />
+            <p>{state.agents.length ? '把 Bot 和朋友拉进一个群，说件事就能开始' : '接入一个 Bot，就能和它聊天、拉它进群'}</p>
+            {firstStep}
+          </div>
         )}
       </main>
 
       {popup?.type === 'add' && (
         <Popover at={popup.at} label="新建" className="menu" onClose={() => setPopup(null)}>
-          <MenuItem icon="chat" onClick={openHome}>拉个群做件事</MenuItem>
-          <MenuItem icon="bot" onClick={() => { setPopup(null); setConnecting({}) }}>接入新 Bot</MenuItem>
-          <MenuItem icon="machine" onClick={() => { setPopup(null); setAdding(true) }}>添加服务器</MenuItem>
           <MenuItem icon="group" onClick={() => { setPopup(null); setGrouping([]) }}>创建群聊</MenuItem>
+          <MenuItem icon="bot" onClick={() => { setPopup(null); setConnecting(true) }}>接入新 Bot</MenuItem>
+          <MenuItem icon="machine" onClick={() => { setPopup(null); setAdding(true) }}>添加服务器</MenuItem>
           <MenuItem icon="addPerson" onClick={() => { setPopup(null); setAddingFriend(true) }}>添加朋友</MenuItem>
         </Popover>
       )}
@@ -411,15 +392,14 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
           }}
           onSettings={() => openSettings(popup.member.id)} />
       )}
-      {grouping && <NewGroupDialog client={client} initial={grouping} onClose={() => setGrouping(null)} onCreated={select} />}
-      {connecting && <ConnectAgentDialog client={client} initial={connecting.vendor} onClose={() => setConnecting(null)}
+      {grouping && <NewGroupDialog client={client} initial={grouping} onClose={() => setGrouping(null)} onCreated={openGroup} />}
+      {connecting && <ConnectAgentDialog client={client} onClose={() => setConnecting(false)}
         onConnected={(id, note) => void openAgent(id, note)} />}
       {adding && <AddMachine client={client} onClose={() => setAdding(false)} />}
       {addingFriend && <AddFriendDialog client={client} onClose={() => setAddingFriend(false)}
         onOpen={(id) => { setAddingFriend(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}
-      {inviteTo && <InviteDialog client={client} conv={inviteTo} onClose={() => setInviting(null)} />}
       {bot && <BotSettings key={bot.id} client={client} agent={bot} onClose={() => setSettings(null)} onFallback={openFallback} />}
-      {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting({}) }} />}
+      {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting(true) }} />}
       {feedback && group && <FeedbackGroup group={group} onClose={() => setFeedback(false)} />}
     </div>
   )
@@ -512,9 +492,8 @@ function ConvItem({ row, client, state, active, pinned, draft, onClick, onSettin
     : c ? <>{mentioned && <span className="todo">有人 @ 我 </span>}{preview(state, c, me)}</>
     : row.sharedGroup ? `来自群聊「${row.sharedGroup}」`
     : bot ? (bot.online ? '在线' : '离线') : ''
-  const agent = bot ?? row.theirs
-  const avatar = <Avatar name={row.name} id={row.id} size={40} avatar={row.avatar} vendor={agent?.vendor} online={agent?.online}
-    kind={agent ? 'agent' : group ? 'group' : 'human'} members={group ? c.members : undefined} />
+  const avatar = <Avatar name={row.name} id={row.id} size={40} avatar={row.avatar} vendor={bot?.vendor} online={bot?.online}
+    kind={bot ? 'agent' : group ? 'group' : 'human'} members={group ? c.members : undefined} />
   return (
     <div className={`conv ${active ? 'active' : ''} ${pinned ? 'pinned' : ''}`}
       onContextMenu={(e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }) }}>
@@ -532,7 +511,6 @@ function ConvItem({ row, client, state, active, pinned, draft, onClick, onSettin
             {!!row.time && <span className="conv-time">{fmtTime(row.time)}</span>}
           </span>
           <span className="conv-row">
-            {row.theirs && <BotTag name={row.name} owner={ownerOf(row.theirs, me)} />}
             <MachineTag name={bot?.machine} />
             <span className="conv-preview">{status}</span>
             <Badge n={unread} />
@@ -639,7 +617,7 @@ function ProfileCard({ popup: { at, member: m, mention }, meId, busy, onClose, o
       {agent && !m.seat && <div className="card-line"><span>主人</span><span>{mine ? '我' : m.ownerName}</span></div>}
       {m.id !== meId && (
         <div className="card-actions">
-          {(!agent || mine || m.allowDirect) && <button className="btn small" disabled={busy} onClick={onOpen}>发消息</button>}
+          {!m.seat && <button className="btn small" disabled={busy} onClick={onOpen}>发消息</button>}
           {mention && <button className="btn ghost small" onClick={() => { onClose(); mention() }}>@ TA</button>}
           {mine && <button className="btn ghost small" onClick={onSettings}>Bot 设置</button>}
         </div>

@@ -30,7 +30,7 @@ struct AgentIMApp: App {
 final class Router {
     enum Tab: Hashable { case chats, meetings, contacts, me }
     enum Sheet: Identifiable, Hashable {
-        case start, connect, newChat, startMeeting, joinMeeting, addFriend, inviteTo(String), center, bot(String), addMachine, machine(String), join(String), report(Reported)
+        case connect, newChat, startMeeting, joinMeeting, addFriend, center, bot(String), addMachine, machine(String), join(String), report(Reported)
         var id: Self { self }
     }
 
@@ -43,8 +43,6 @@ final class Router {
     @ObservationIgnored var find: (String) -> Conversation? = { _ in nil }
     var sheet: Sheet?
     var drafts: [String: String] = [:]
-    /// 「拉个群做件事」里写到一半的内容
-    var plan = Plan()
 
     func openChat(_ id: String) {
         sheet = nil
@@ -66,7 +64,7 @@ final class Router {
     }
 
     /// 换了账号，从头开始
-    func reset() { (tab, path, meetingPath, waiting, sheet, drafts, plan) = (.chats, [], [], nil, nil, [:], Plan()) }
+    func reset() { (tab, path, meetingPath, waiting, sheet, drafts) = (.chats, [], [], nil, nil, [:]) }
 
     /// agentim://c/<会话>
     func open(_ url: URL) {

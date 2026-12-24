@@ -47,4 +47,21 @@ describe('数据库迁移', () => {
     expect(await Promise.all(bots.map((b) => name(b.id)))).toEqual(['DeepSeek Harness', 'DeepSeek Harness · Mac mini', 'DeepSeek Harness 2', '我的 DSH', 'DSHell'])
     expect(await name(other.id)).toBe('DSH · 测试')
   })
+
+  it('016 以前和别人的 Bot 的单聊变成普通群，主人不会被拉进来；和自己 Bot 的不动', async () => {
+    const { db } = t.app
+    const [alice, bob] = [await t.human('Alice'), await t.human('Bob')]
+    const bot = await alice.bot('codex', { name: 'Codex' })
+    const own = (await alice.conversations()).find((c) => c.kind === 'direct')!.id
+    const old = (await bob.post('/conversations', { kind: 'direct', members: [{ id: alice.id, kind: 'human' }] })).conversation.id
+    await db.run("UPDATE members SET member_id = $2, member_kind = 'agent' WHERE conversation_id = $1 AND member_id = $3", [old, bot.id, alice.id])
+    await db.run('UPDATE conversations SET direct_key = $2 WHERE id = $1', [old, [bob.id, bot.id].sort().join(':')])
+    const sql = await readFile(new URL('../migrations/016_bot_chat_group.sql', import.meta.url), 'utf8')
+    await db.tx((tx) => tx.run(sql.replace('DROP COLUMN', 'DROP COLUMN IF EXISTS')))
+    expect((await alice.conversations()).find((c) => c.id === own)!.kind).toBe('direct')
+    expect((await bob.conversations()).find((c) => c.id === old)!.kind).toBe('group')
+    const { conversation } = await bob.post('/conversations', { kind: 'direct', members: [{ id: bot.id, kind: 'agent' }] })
+    expect(conversation.id).not.toBe(old)
+    expect((await alice.conversations()).some((c) => c.id === old)).toBe(false)
+  })
 })

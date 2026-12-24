@@ -223,8 +223,6 @@ class Task implements Host {
     const answer = engine.chat ? await engine.chat(turn) : await inEmptyFolder((cwd) => engine.run({ ...turn, cwd }, DENY_ALL))
     const need = answer.match(NEED)?.[1]
     if (!need) return { text: answer, attached: [] }
-    // 单聊里没有主人，没法问
-    if (m.conversation_kind === 'direct') return { text: answer.replace(NEED, '').trim() || '这个要看我主人电脑上的东西，我在这里做不了。', attached: [] }
     return { text: answer.replace(NEED, '').trim() || '这个要看我主人电脑上的东西，等他点头。', attached: [], need }
   }
 

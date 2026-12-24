@@ -105,7 +105,7 @@ struct ChatInfoView: View {
     @State private var leaving = false
     @State private var ending = false
     @State private var blocking: Member?
-    /// 单聊的对方是人时，他开放了单聊的 Bot
+    /// 单聊的对方是人时，他的 Bot
     @State private var theirBots: [Agent] = []
     @State private var renaming = false
     @State private var title = ""
@@ -125,7 +125,6 @@ struct ChatInfoView: View {
                             }.buttonStyle(.plain).accessibilityLabel("修改群名，\(c.title)")
                         } else { Text(c.title(for: store.me.id)).font(.title2.bold()) }
                         if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine { MachineTag(name: machine) }
-                        if let bot = c.other(than: store.me.id), bot.owner(besides: store.me.id) != nil { BotTag(member: bot, me: store.me.id) }
                     }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
 
                     if let m = c.meeting {
@@ -151,7 +150,7 @@ struct ChatInfoView: View {
                         ForEach(c.members) { m in member(m, c) }
                     }.listRowBackground(Theme.raised)
                     if !theirBots.isEmpty {
-                        Section("TA 的 Bot") {
+                        Section {
                             ForEach(theirBots) { b in
                                 Button { chat(b.id) } label: {
                                     HStack(spacing: 12) {
@@ -162,6 +161,9 @@ struct ChatInfoView: View {
                                     }.contentShape(.rect)
                                 }.foregroundStyle(.primary).disabled(runner.busy)
                             }
+                        } header: { Text("TA 的 Bot") } footer: {
+                            let name = c.title(for: store.me.id)
+                            Text("找它时会开一个群，\(name) 也在里面。第一次要等 \(name) 批准。")
                         }.listRowBackground(Theme.raised)
                     }
                     if c.isGroup, c.meeting == nil {
@@ -178,7 +180,7 @@ struct ChatInfoView: View {
                 .scrollContentBackground(.hidden).background(Theme.ink)
                 .task {
                     guard let person = c.other(than: store.me.id), person.kind == .human else { return }
-                    theirBots = (try? await store.openBots(of: person.id)) ?? []
+                    theirBots = (try? await store.bots(of: person.id)) ?? []
                 }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
                 .sheet(isPresented: $inviting) { InviteView(conversation: c).environment(store) }
@@ -221,7 +223,7 @@ struct ChatInfoView: View {
             Spacer()
             if m.id != store.me.id, m.ownerId != store.me.id {
                 Menu {
-                    if m.allowDirect == true, m.id != c.other(than: store.me.id)?.id { Button("发消息", systemImage: "bubble.left") { chat(m.id) } }
+                    if m.kind == .agent, m.ownerId != nil { Button("发消息", systemImage: "bubble.left") { chat(m.id) } }
                     Button("举报", systemImage: "exclamationmark.bubble") { dismiss(); router.sheet = .report(Reported(conversation: c.id, member: m)) }
                     if let person = store.person(behind: m) {
                         Button("拉黑 \(person.name)", systemImage: "person.slash", role: .destructive) { blocking = m }
@@ -246,8 +248,10 @@ private struct Pick: Identifiable, Hashable {
     var kind: MemberKind
     var avatar: String?
     var vendor: String?
+    /// 别人的 Bot 是谁的
+    var owner: String?
 
-    init(_ a: Agent) { (id, name, kind, vendor) = (a.id, a.name, .agent, a.vendor) }
+    init(_ a: Agent, owner: String? = nil) { (id, name, kind, vendor, self.owner) = (a.id, a.name, .agent, a.vendor, owner) }
     init(_ c: Contact) { (id, name, kind, avatar) = (c.id, c.name, .human, c.avatar) }
     init(_ u: User) { (id, name, kind, avatar) = (u.id, u.displayName, .human, u.avatar) }
 }
@@ -262,11 +266,49 @@ private struct PickRow: View {
         Button { if on { picked.removeAll { $0 == pick } } else { picked.append(pick) } } label: {
             HStack(spacing: 12) {
                 Avatar(name: pick.name, id: pick.id, kind: pick.kind, avatar: pick.avatar, vendor: pick.vendor, size: 40)
-                BotName(name: pick.name, machine: store.agent(pick.id)?.machine)
+                if let owner = pick.owner {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pick.name)
+                        Text("入群需要 \(owner) 批准").font(.caption).foregroundStyle(Theme.secondary)
+                    }
+                } else {
+                    BotName(name: pick.name, machine: store.agent(pick.id)?.machine)
+                }
                 Spacer()
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Theme.link : Theme.secondary.opacity(0.5)).contentTransition(.symbolEffect(.replace))
             }.contentShape(.rect)
         }.foregroundStyle(.primary).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// 选人，也可以展开选 TA 的 Bot
+private struct PersonRows: View {
+    @Environment(Store.self) private var store
+    var person: Pick
+    @Binding var picked: [Pick]
+    @State private var open = false
+    /// nil 表示正在读取
+    @State private var bots: [Agent]?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            PickRow(pick: person, picked: $picked)
+            Button { withAnimation(Theme.spring) { open.toggle() } } label: {
+                HStack(spacing: 3) {
+                    Text("TA 的 Bot")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                }.font(.footnote).foregroundStyle(Theme.link).padding(.vertical, 8).contentShape(.rect)
+            }.accessibilityValue(open ? "已展开" : "已收起")
+        }
+        .buttonStyle(.plain)
+        .task(id: open) { if open, bots == nil { bots = (try? await store.bots(of: person.id)) ?? [] } }
+        if open {
+            if let bots, !bots.isEmpty {
+                ForEach(bots) { PickRow(pick: Pick($0, owner: person.name), picked: $picked).padding(.leading, 28) }
+            } else {
+                Text(bots == nil ? "正在读取…" : "TA 还没有接入 Bot").font(.footnote).foregroundStyle(Theme.secondary).padding(.leading, 28)
+            }
+        }
     }
 }
 
@@ -439,8 +481,10 @@ struct NewChatView: View {
     @State private var found: [User] = []
     @State private var picked: [Pick] = []
     @State private var title = ""
+    @State private var first = ""
     @State private var mode = "all"
     @State private var runner = Runner()
+    @FocusState private var searching: Bool
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -449,27 +493,32 @@ struct NewChatView: View {
         NavigationStack {
             List {
                 if !bots.isEmpty { Section("我的 Bot") { ForEach(bots) { PickRow(pick: $0, picked: $picked) } }.listRowBackground(Theme.raised) }
-                if !people.isEmpty { Section("人") { ForEach(people) { PickRow(pick: $0, picked: $picked) } }.listRowBackground(Theme.raised) }
+                if !people.isEmpty { Section("人") { ForEach(people) { PersonRows(person: $0, picked: $picked) } }.listRowBackground(Theme.raised) }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.ink)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索 Bot、昵称或用户名")
+            .searchFocused($searching)
             .task(id: q) {
                 guard !q.isEmpty else { return found = [] }
                 try? await Task.sleep(for: .milliseconds(300))
                 if !Task.isCancelled, let users = try? await store.searchUsers(q) { found = users }
             }
-            .navigationTitle(picked.count > 1 ? "新建群聊" : "发起聊天").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("创建群聊").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
             .safeAreaBar(edge: .bottom) {
                 if !picked.isEmpty {
                     VStack(spacing: 10) {
                         ErrorText(text: runner.error)
-                        // 放在下面：放上面的话，选中一个列表就往下挪，容易点错人
-                        crew
-                        if picked.count > 1 { TextField("群名（可以不填）", text: $title).padding(.horizontal, 18).padding(.vertical, 13).glassEffect(.regular.interactive(), in: .capsule) }
-                        if picked.count > 1, picked.contains(where: { $0.kind == .agent }) {
-                            HStack { Text("Bot 收消息"); Spacer(); NotifyModePicker(mode: $mode).labelsHidden() }.padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6).glassEffect(.regular.interactive(), in: .capsule)
+                        // 搜人时键盘占了一半，只留下按钮
+                        if !searching {
+                            // 放在下面：放上面的话，选中一个列表就往下挪，容易点错人
+                            crew
+                            if picked.count > 1 { TextField("群名（可以不填）", text: $title).padding(.horizontal, 18).padding(.vertical, 13).glassEffect(.regular.interactive(), in: .capsule) }
+                            if picked.count > 1, picked.contains(where: { $0.kind == .agent }) {
+                                HStack { Text("Bot 收消息"); Spacer(); NotifyModePicker(mode: $mode).labelsHidden() }.padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6).glassEffect(.regular.interactive(), in: .capsule)
+                            }
+                            if picked.count > 1 { TextField("第一句话（可以不填）", text: $first, axis: .vertical).lineLimit(1...4).padding(.horizontal, 18).padding(.vertical, 13).glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24)) }
                         }
                         PrimaryButton(title: picked.count > 1 ? "建群" : "开始聊天", icon: "arrow.right", busy: runner.busy, action: create)
                     }.padding(.horizontal, 20).padding(.bottom, 8).transition(.move(edge: .bottom).combined(with: .opacity))
@@ -495,9 +544,11 @@ struct NewChatView: View {
         runner.run {
             if picked.count == 1, let chat = store.directChat(with: picked[0].id) { return router.openChat(chat.id) }
             let group = picked.count > 1
+            let line = first.trimmingCharacters(in: .whitespacesAndNewlines)
             let name = title.trimmingCharacters(in: .whitespaces)
-            let auto = String(([store.me.displayName] + picked.map(\.name)).joined(separator: "、").prefix(40))
+            let auto = !line.isEmpty ? Format.title(from: line) : String(([store.me.displayName] + picked.map(\.name)).joined(separator: "、").prefix(40))
             let c = try await store.createConversation(group: group, members: picked.map { ($0.id, $0.kind) }, title: group ? (name.isEmpty ? auto : name) : nil, notifyMode: group ? mode : nil)
+            if group, !line.isEmpty { store.send(c.id, line) }
             router.openChat(c.id)
         }
     }

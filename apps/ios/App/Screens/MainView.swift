@@ -23,13 +23,11 @@ struct MainView: View {
         .sheet(item: $router.sheet) { sheet in
             Group {
                 switch sheet {
-                case .start: StartView()
                 case .connect: ConnectView()
                 case .newChat: NewChatView()
                 case .startMeeting: StartMeetingView()
                 case .joinMeeting: JoinMeetingView()
                 case .addFriend: AddFriendView()
-                case .inviteTo(let id): if let c = store.conversation(id) { InviteView(conversation: c) }
                 case .center: CenterView()
                 case .bot(let id): BotDetailView(id: id)
                 case .addMachine: NavigationStack { AddMachineView().closable() }
