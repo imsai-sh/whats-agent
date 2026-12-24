@@ -159,9 +159,10 @@ export function createWeb(app: App) {
     if (c.var.user) site = site.replaceAll('href="/login">登录<', 'href="/app/">进入聊天<')
     const app = await iphoneRelease()
     if (app) {
-      // iPhone 上只推荐 App
-      const button = String(html`<a class="btn" href="${app.url}"><svg aria-hidden="true"><use href="#phone" /></svg>iPhone 版</a>`)
-      site = site.replaceAll(COMPUTER_BUTTONS, () => (isIphone(c.req.header('User-Agent')) ? button : COMPUTER_BUTTONS + button))
+      // 只强调一个：iPhone 上是 App，别处是 Mac
+      const button = String(html`<a class="btn" href="${app.url}"><svg aria-hidden="true"><use href="#phone" /></svg>iPhone</a>`)
+      const quiet = (b: string) => b.replace('class="btn"', 'class="btn ghost"')
+      site = site.replaceAll(MAC_BUTTON, () => (isIphone(c.req.header('User-Agent')) ? button + quiet(MAC_BUTTON) : MAC_BUTTON + quiet(button)))
     }
     return c.html(site)
   })
@@ -552,8 +553,8 @@ interface IphoneRelease {
   url: string
 }
 
-/** 官网首页上的按钮，要和 apps/web/site.html 里的一字不差。Linux 版登录后直接打开「添加服务器」，见 Workspace.tsx */
-const COMPUTER_BUTTONS = '<a class="btn" href="/download/mac"><svg aria-hidden="true"><use href="#apple" /></svg>Mac 版</a><a class="btn" href="/login?next=%2Fapp%2F%23add-server"><svg aria-hidden="true"><use href="#linux" /></svg>Linux 版</a>'
+/** 官网首页上的按钮，要和 apps/web/site.html 里的一字不差 */
+const MAC_BUTTON = '<a class="btn" href="/download/mac"><svg aria-hidden="true"><use href="#apple" /></svg>Mac</a>'
 
 const isIphone = (ua = '') => /iPhone|iPod/i.test(ua)
 

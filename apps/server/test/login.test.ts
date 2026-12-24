@@ -302,13 +302,15 @@ describe('网页会话', () => {
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
     const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
     rmSync(join(dir, 'ios.json'), { force: true })
-    expect(await see(iphone)).not.toContain('iPhone 版</a>')
+    expect(await see(iphone)).not.toContain('iPhone</a>')
 
     writeFileSync(join(dir, 'ios.json'), JSON.stringify({ version: '1.0.1', build: 8, url }))
     for (const device of [iphone, mac]) expect(await see(device)).toContain(`href="${url}"`)
-    // iPhone 装不了别的，只推荐 App
-    expect(await see(iphone)).not.toMatch(/(Mac|Linux) 版<\/a>/)
-    expect(await see(mac)).toMatch(/Mac 版<\/a><a [^>]+><svg.{0,80}<\/svg>Linux 版<\/a><a class="btn" href="[^"]+"><svg.{0,80}<\/svg>iPhone 版<\/a>/)
+    // 都列出来，只强调一个：iPhone 上是 App，别处是 Mac
+    const buttons = (page: string) => [...page.matchAll(/class="(btn[^"]*)" [^>]+><svg.{0,80}<\/svg>(Mac|Linux|iPhone)<\/a>/g)].map((m) => `${m[2]} ${m[1]}`)
+    const twice = (list: string[]) => [...list, ...list]
+    expect(buttons(await see(iphone))).toEqual(twice(['iPhone btn', 'Mac btn ghost', 'Linux btn ghost']))
+    expect(buttons(await see(mac))).toEqual(twice(['Mac btn', 'iPhone btn ghost', 'Linux btn ghost']))
   })
 })
 
