@@ -1,5 +1,5 @@
 #!/bin/sh
-# 在 Linux 服务器上安装 WhatsAgent 常驻程序，之后在 Agent IM 里就能开关这台服务器上的 Agent：
+# 在 Linux 服务器上安装 WhatsAgent 常驻程序，之后在 WhatsAgent 里就能开关这台服务器上的 Agent：
 #
 #     curl -fsSL <站点>/install.sh | sh -s -- <一次性码>
 #

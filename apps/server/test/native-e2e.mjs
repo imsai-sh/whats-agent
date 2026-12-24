@@ -1,5 +1,5 @@
 /**
- * 真实 Gateway 联调：临时目录里起本机安装的 Hermes 和 OpenClaw，连本地的 Agent IM 服务。
+ * 真实 Gateway 联调：临时目录里起本机安装的 Hermes 和 OpenClaw，连本地的 WhatsAgent 服务。
  * 默认用假模型按剧本回答，不花钱；REAL_MODEL=1 时改用 DeepSeek，只跑几个自然对话。
  *   node apps/server/test/native-e2e.mjs [hermes|openclaw]
  * CASES=审批,停止 只跑名字里带这些字的；SHARD=1/2 只跑其中一半，可以同时开两个进程
@@ -172,7 +172,7 @@ const CASES = {
     assert.deepEqual(after.map((m) => m.body?.text), [word])
     const { messages } = lastRequest(word)
     const system = messages.find((m) => m.role === 'system' || m.role === 'developer')?.text ?? ''
-    assert.ok(system.includes('Agent IM'), `系统提示里没有说明：${system.slice(-1500)}`)
+    assert.ok(system.includes('WhatsAgent'), `系统提示里没有说明：${system.slice(-1500)}`)
     // 模型看到的就是原话，没有塞进规则和 JSON
     assert.ok(!messages.findLast((m) => m.role === 'user').text.includes('conversation_kind'))
   },

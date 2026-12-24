@@ -148,7 +148,7 @@ export async function joinMachine(app: App, input: Record<string, unknown>): Pro
     const code = await tx.one<{ owner_id: string }>('DELETE FROM machine_codes WHERE code_hash = $1 AND expires_at > $2 RETURNING owner_id', [
       sha256(String(input.code ?? '').trim().toUpperCase()), now(),
     ])
-    if (!code) throw new HttpError(400, 'invalid_code', '安装命令已失效，请在 Agent IM 里重新复制一条')
+    if (!code) throw new HttpError(400, 'invalid_code', '安装命令已失效，请在 WhatsAgent 里重新复制一条')
     await tx.run('INSERT INTO machines (id, owner_id, name, token_hash, report, last_poll_at, created_at) VALUES ($1, $2, $3, $4, $5, 0, $6)', [
       randomId('mc_', 12), code.owner_id, name, sha256(token), json({ found: [], bots: [] }), now(),
     ])
@@ -160,7 +160,7 @@ export async function joinMachine(app: App, input: Record<string, unknown>): Pro
 export async function machineFromToken(app: App, header: string | undefined): Promise<MachineRow> {
   const token = header?.replace(/^Bearer /, '') ?? ''
   const m = token && (await app.db.one<MachineRow & Record<string, unknown>>('SELECT * FROM machines WHERE token_hash = $1', [sha256(token)]))
-  if (!m) throw new HttpError(401, 'unauthorized', '这台服务器已经从 Agent IM 里移除')
+  if (!m) throw new HttpError(401, 'unauthorized', '这台服务器已经从 WhatsAgent 里移除')
   return m
 }
 

@@ -139,7 +139,7 @@ async function connect(input: { vendor?: unknown; id?: unknown; code?: unknown }
     isBridge(agent.vendor) ||
     (await confirm(
       `把 ${VENDORS[agent.vendor].label} 里的「${agent.name}」接进来？`,
-      `会给它装上 Agent IM 插件，${agent.vendor === 'openclaw' ? '把你登记为它的主人，' : ''}然后重启它的 Gateway。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`,
+      `会给它装上 WhatsAgent 插件，${agent.vendor === 'openclaw' ? '把你登记为它的主人，' : ''}然后重启它的 Gateway。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`,
     ))
   return ok ? bridge.connect({ server: server.origin, code, vendor: agent.vendor, id: agent.id }) : null
 }
@@ -172,7 +172,7 @@ async function updatePlugins() {
   for (const { vendor, id, name } of await bridge.outdated(server.origin).catch(() => [])) {
     if (isBridge(vendor)) continue
     const label = VENDORS[vendor].label
-    if (!(await confirm(`更新 ${label} 里的 Agent IM 插件？`, `「${name}」用的是旧版插件。更新后会重启 ${label} 的 Gateway，聊天记录和设置都不变。`, ['更新', '以后再说']))) continue
+    if (!(await confirm(`更新 ${label} 里的 WhatsAgent 插件？`, `「${name}」用的是旧版插件。更新后会重启 ${label} 的 Gateway，聊天记录和设置都不变。`, ['更新', '以后再说']))) continue
     const { note } = await bridge.update(vendor, id).catch((e: Error) => ({ note: `没能更新：${e.message}` }))
     if (note && win) void dialog.showMessageBox(win, { message: `${label} 的插件`, detail: note })
   }

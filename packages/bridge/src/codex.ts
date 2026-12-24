@@ -122,7 +122,7 @@ async function respond(method: string, params: any, host: Host, files: Map<strin
       return ok ? { action: 'accept', content: {}, _meta: null } : { action: 'decline', content: null, _meta: null }
     }
   }
-  throw new Error(`Agent IM 不支持 ${method}`)
+  throw new Error(`WhatsAgent 不支持 ${method}`)
 }
 
 function describe(item: Item, cwd: string): string | undefined {

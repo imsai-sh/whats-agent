@@ -1,7 +1,7 @@
 import type { Vendor } from '@agent-im/protocol'
 import { computer, machineName } from './host.ts'
 
-/** Agent IM 服务端的客户端：用接入码换令牌、调用 MCP 工具 */
+/** WhatsAgent 服务端的客户端：用接入码换令牌、调用 MCP 工具 */
 
 export type Fetch = typeof globalThis.fetch
 
@@ -12,7 +12,7 @@ export interface Account {
   name: string
 }
 
-/** 令牌失效：主人在 Agent IM 里移除了这个 Agent */
+/** 令牌失效：主人在 WhatsAgent 里移除了这个 Agent */
 export class Revoked extends Error {}
 /** 服务端明确拒绝了这次操作，重试也没用 */
 export class Rejected extends Error {}
@@ -51,7 +51,7 @@ export class Im {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
-    if (r.status === 401) throw new Revoked('已在 Agent IM 里被移除')
+    if (r.status === 401) throw new Revoked('已在 WhatsAgent 里被移除')
     if (!r.ok) throw new Error(`服务器返回 HTTP ${r.status}`)
     const { result, error } = (await r.json()) as { result?: { content: Content[]; isError?: boolean }; error?: { message: string } }
     if (!result) throw new Rejected(error?.message ?? '服务器返回的内容不正确')

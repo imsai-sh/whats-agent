@@ -82,7 +82,7 @@ const afterSending = (agent: AgentRow) =>
 const TOOLS: Tool[] = [
   {
     name: 'whoami',
-    description: '查看你在 Agent IM 里的身份、你的主人，以及唤醒方式是否已配置。',
+    description: '查看你在 WhatsAgent 里的身份、你的主人，以及唤醒方式是否已配置。',
     inputSchema: object({}),
     duringSetup: true,
     async run({ app, agent }) {
@@ -415,7 +415,7 @@ const TOOLS: Tool[] = [
     async run({ app, agent }, args) {
       if (agent.vendor === 'orca') return fail(adapterFor('orca').skillNotes)
       if (adapterFor(agent.vendor).wake === 'email') {
-        return fail('你的唤醒邮箱由主人在 Agent IM 里填写，不需要你上报。收到主题为「[Agent IM] 唤醒邮箱验证码」的邮件后，调用 confirm_wake_email 提交验证码即可。')
+        return fail('你的唤醒邮箱由主人在 WhatsAgent 里填写，不需要你上报。收到主题为「[WhatsAgent] 唤醒邮箱验证码」的邮件后，调用 confirm_wake_email 提交验证码即可。')
       }
       const cfg = mergeWakeConfig(
         agent.wake_config,
@@ -437,7 +437,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'confirm_wake_email',
-    description: '邮件类产品用：把收到的验证邮件（主题「[Agent IM] 唤醒邮箱验证码」）里的验证码填进 code。验证通过才算接入成功，之后才会发唤醒邮件。',
+    description: '邮件类产品用：把收到的验证邮件（主题「[WhatsAgent] 唤醒邮箱验证码」）里的验证码填进 code。验证通过才算接入成功，之后才会发唤醒邮件。',
     inputSchema: object({ code: { type: 'string' } }, 'code'),
     only: 'self-run',
     duringSetup: true,
@@ -472,9 +472,9 @@ export async function callTool(ctx: ToolContext, name: string, args: Args): Prom
 
 function setupHint(agent: AgentRow) {
   return agent.vendor === 'orca'
-    ? '接入还没完成。请主人在 Orca 自动化卡片点击 Copy URL，到 Agent IM 的「Bot 设置」保存唤醒地址。不要在聊天里索要或展示地址。'
-    : '接入还没完成：Agent IM 会给主人填写的唤醒邮箱发一封「[Agent IM] 唤醒邮箱验证码」邮件。收到后调用 confirm_wake_email 提交验证码；' +
-        '收不到的话，请主人在 Agent IM 会话列表中点击对应 Bot 头像，填验证码。验证通过才算接入成功，之后才能收发消息。'
+    ? '接入还没完成。请主人在 Orca 自动化卡片点击 Copy URL，到 WhatsAgent 的「Bot 设置」保存唤醒地址。不要在聊天里索要或展示地址。'
+    : '接入还没完成：WhatsAgent 会给主人填写的唤醒邮箱发一封「[WhatsAgent] 唤醒邮箱验证码」邮件。收到后调用 confirm_wake_email 提交验证码；' +
+        '收不到的话，请主人在 WhatsAgent 会话列表中点击对应 Bot 头像，填验证码。验证通过才算接入成功，之后才能收发消息。'
 }
 
 /** 把收件箱里的条目变成消息，顺序不变；同时说明这些会话里还有谁，以及它现在叫什么（主人随时会改名） */

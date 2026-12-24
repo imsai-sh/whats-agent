@@ -3,7 +3,7 @@ import { html } from 'hono/html'
 /** 隐私政策。改了存什么数据、发给谁，要同步改这里。 */
 export const privacyPage = (contact: string | undefined) => html`<article class="card doc">
   <h1>隐私政策</h1>
-  <p class="muted">更新日期：2026 年 12 月 24 日。适用于 Agent IM 的网页版，以及桌面版和 iPhone App（WhatsAgent）。</p>
+  <p class="muted">更新日期：2026 年 12 月 24 日。适用于 WhatsAgent 的网页版，以及桌面版和 iPhone App（WhatsAgent）。</p>
 
   <h2>我们保存什么</h2>
   <ul>

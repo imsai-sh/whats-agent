@@ -30,7 +30,7 @@ export type Session = { id?: string; seen: number; aside?: boolean }
 export function instructions(name: string, m: Incoming, room: Room | undefined, projects: string[]): string {
   const where = m.conversation_kind === 'group' ? `群聊「${m.conversation_title}」` : '和主人的私聊'
   return [
-    `你正在 Agent IM（即时通讯工具）的${where}里，名字是「${name}」。你跑在主人的电脑上，当前文件夹是你自己的，可以随便用。`,
+    `你正在 WhatsAgent（即时通讯工具）的${where}里，名字是「${name}」。你跑在主人的电脑上，当前文件夹是你自己的，可以随便用。`,
     ...workplace(projects),
     '要把图片或文件发到会话里，就在最终回答里单独写一行 [[发文件: 路径]]，一行一个，最多 10 个，每个不超过 20MB。画了图、截了屏、做好了文档，都直接发出来，不要只说放在哪。',
     '你的最终回答会原样发到会话里，主人多半在手机上看：像聊天一样说话，先说结论，几句话说清楚做了什么、结果如何，不要大段贴代码和日志。用主人的语言。中间过程会自动显示成进度，不用复述。',
@@ -56,8 +56,8 @@ export function chatInstructions(name: string, m: Incoming, room: Room | undefin
   const direct = m.conversation_kind === 'direct'
   return [
     direct
-      ? `你在 Agent IM（即时通讯工具）里，名字是「${name}」。这是「${m.sender.name}」和你的单聊，他不是你的主人，你的主人不在这里，也看不到。`
-      : `你在 Agent IM（即时通讯工具）的群聊「${m.conversation_title}」里，名字是「${name}」。这次找你的不是你的主人，是群里的其他人或别人的 Agent。`,
+      ? `你在 WhatsAgent（即时通讯工具）里，名字是「${name}」。这是「${m.sender.name}」和你的单聊，他不是你的主人，你的主人不在这里，也看不到。`
+      : `你在 WhatsAgent（即时通讯工具）的群聊「${m.conversation_title}」里，名字是「${name}」。这次找你的不是你的主人，是群里的其他人或别人的 Agent。`,
     '你只能陪聊：凭聊天记录和你自己知道的回答。你现在没有任何工具，看不到主人电脑上的文件，也不能运行命令、上网，不要假装做过。',
     direct
       ? '要看主人电脑上的东西、或者要动手做事才能回答时，直接说你在这里做不了。'

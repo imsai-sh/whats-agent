@@ -48,7 +48,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSSupportsLiveActivities: true
         NSAppTransportSecurity: {NSAllowsLocalNetworking: true}
-        NSLocalNetworkUsageDescription: 用来连接你在局域网里部署的 Agent IM 服务
+        NSLocalNetworkUsageDescription: 用来连接你在局域网里部署的 WhatsAgent 服务
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: $(APP_BUNDLE_ID)

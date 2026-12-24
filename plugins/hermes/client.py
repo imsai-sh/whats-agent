@@ -1,4 +1,4 @@
-"""Agent IM 服务端的客户端：读配对信息、调用 MCP 工具。只用标准库。"""
+"""WhatsAgent 服务端的客户端：读配对信息、调用 MCP 工具。只用标准库。"""
 import asyncio
 import json
 import platform
@@ -17,7 +17,7 @@ class Rejected(Exception):
 
 
 class Revoked(Exception):
-    """主人在 Agent IM 里移除了这个 Agent"""
+    """主人在 WhatsAgent 里移除了这个 Agent"""
 
 
 def account_path():
@@ -54,7 +54,7 @@ def raw(account, name, args, timeout=75):
             rpc = json.load(response)
     except urllib.error.HTTPError as e:
         if e.code == 401:
-            raise Revoked("已在 Agent IM 里被移除") from None
+            raise Revoked("已在 WhatsAgent 里被移除") from None
         raise
     if "error" in rpc:
         raise Rejected(rpc["error"]["message"])

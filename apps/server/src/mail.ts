@@ -32,7 +32,7 @@ export function createMailer({ mailUrl, mailFrom }: Config): Mailer {
 
 function smtp(url: string, from: string): Mailer['send'] {
   const transport = createTransport(url)
-  return async (mail) => void (await transport.sendMail({ from: { name: 'Agent IM', address: from }, ...mail }))
+  return async (mail) => void (await transport.sendMail({ from: { name: 'WhatsAgent', address: from }, ...mail }))
 }
 
 /** 交给 deploy/mail-relay 发，发件人由它决定 */

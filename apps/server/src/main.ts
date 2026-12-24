@@ -58,7 +58,7 @@ export async function start(config: Config, mail: Mailer = createMailer(config))
 if (import.meta.main) {
   const config = loadConfig()
   const { stop } = await start(config)
-  console.log(`Agent IM 已启动：${config.publicUrl}（监听 ${config.host}:${config.port}）`)
+  console.log(`WhatsAgent 已启动：${config.publicUrl}（监听 ${config.host}:${config.port}）`)
   if (!config.mailUrl) console.warn('没有配置 MAIL_URL：登录验证码等邮件只会打印在日志里')
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => void stop().then(() => process.exit(0)))

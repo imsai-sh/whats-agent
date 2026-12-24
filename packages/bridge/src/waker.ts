@@ -13,7 +13,7 @@ import type { Vault } from './store.ts'
  */
 
 /** 唯一会发出去的话。不含消息内容，别人没法借它做什么 */
-export const CALL = '请用 Agent IM 连接器的 wait_for_messages 收消息，处理完后带上 cursor 继续循环收，不要停。'
+export const CALL = '请用 WhatsAgent 连接器的 wait_for_messages 收消息，处理完后带上 cursor 继续循环收，不要停。'
 
 /** 比服务器等的时间短，超时了还来得及报告 */
 const LIMIT = 3 * 60_000
@@ -239,7 +239,7 @@ function prompt(vendor: DesktopVendor, chat: string | undefined, orca?: string):
     `打开 ${app}（bundle ID 是 ${bundle}，要认准这个，不要用名字找），给 Bot 发一句话，叫它回来收消息。要叫的是：${who}。`,
     '',
     '怎么找到对话、怎么输入和发送，你看着界面自己判断。',
-    `- 用哪个对话：${chat ? `上次用的是「${chat}」，还在就接着用。` : ''}没有就用收过 Agent IM 消息的，或者它的主对话；都没有就新建一个。不要发进不相关的对话。`,
+    `- 用哪个对话：${chat ? `上次用的是「${chat}」，还在就接着用。` : ''}没有就用收过 WhatsAgent 消息的，或者它的主对话；都没有就新建一个。不要发进不相关的对话。`,
     '- 输入框里有主人没发出去的内容，就停下，不要动它。',
     `- 只发下面这一句，一个字都不要改：\n${CALL}`,
     '- 操作显示成功不算数，要看到它真的发出去了。只发一次，不确定时先看界面，不要重发。发出去就结束，不用等它回答。',

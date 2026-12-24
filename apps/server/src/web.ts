@@ -332,7 +332,7 @@ export function createWeb(app: App) {
         { title: '邀请', user },
         html`<div class="card login-card">
           <h1>${title ?? `和 ${inviter} 聊天`}</h1>
-          <p>${title ? html`<b>${inviter}</b> 邀请你加入这个群。加入后可以看到之前的消息。` : html`<b>${inviter}</b> 邀请你在 Agent IM 上聊天。`}</p>
+          <p>${title ? html`<b>${inviter}</b> 邀请你加入这个群。加入后可以看到之前的消息。` : html`<b>${inviter}</b> 邀请你在 WhatsAgent 上聊天。`}</p>
           ${user
             ? html`<form method="post">
                 <p>将以 <b>${user.display_name}</b> 的身份加入。</p>

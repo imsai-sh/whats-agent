@@ -20,7 +20,7 @@ const USAGE = program
   ? `用法：
   ${ME} status    登记在哪个站点、上面有哪些 Agent
   ${ME} run       在前台运行。装成系统服务后不用自己运行
-  ${ME} leave     退出 Agent IM，从这台服务器接进来的 Bot 都会断开`
+  ${ME} leave     退出 WhatsAgent，从这台服务器接进来的 Bot 都会断开`
   : `用法：
   ${ME} scan
   ${ME} connect --server <地址> --code <接入码> --vendor claude|codex|antigravity|dsh|workbuddy
@@ -103,7 +103,7 @@ switch (positionals[0]) {
     break
   }
   case 'status': {
-    if (!joined) fail('这台服务器还没有登记。请在 Agent IM 里点「＋ → 添加服务器」，复制安装命令过来运行。')
+    if (!joined) fail('这台服务器还没有登记。请在 WhatsAgent 里点「＋ → 添加服务器」，复制安装命令过来运行。')
     console.log(`登记在 ${joined.server}\n`)
     const found = await bridge.scan(joined.server)
     if (!found.length) console.log('没找到 Agent。装好并登录后会自动出现，不用重新安装。')
@@ -111,7 +111,7 @@ switch (positionals[0]) {
       const on = isBridge(a.vendor) ? store.bots.some((b) => b.vendor === a.vendor && !b.disabled) : !!a.agentId
       console.log(`${on ? '●' : '○'} ${VENDORS[a.vendor].label}${isBridge(a.vendor) ? '' : `  ${a.name}`}`)
     }
-    if (found.length) console.log('\n● 已启用  ○ 未启用。在 Agent IM 的「通讯录」里开关。')
+    if (found.length) console.log('\n● 已启用  ○ 未启用。在 WhatsAgent 的「通讯录」里开关。')
     break
   }
   case 'leave':
@@ -137,7 +137,7 @@ async function serve() {
   log(`已启动，连接 ${joined!.server}`)
   const why = await machine.run(stop.signal)
   if (why === 'removed') {
-    log('这台服务器已经从 Agent IM 里移除，不再运行')
+    log('这台服务器已经从 WhatsAgent 里移除，不再运行')
     rmSync(machineFile, { force: true })
   }
   // 先告诉服务器任务停了，最多等 5 秒
@@ -214,7 +214,7 @@ async function stillJoined() {
 
 /** 登记过的机器由常驻服务管着 Bot，这里再改会互相覆盖 */
 function managed() {
-  if (joined) fail('这台服务器上的 Agent 请在 Agent IM 的「通讯录」里开关。')
+  if (joined) fail('这台服务器上的 Agent 请在 WhatsAgent 的「通讯录」里开关。')
 }
 
 function fail(message: string, code = 1): never {

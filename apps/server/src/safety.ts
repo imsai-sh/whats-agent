@@ -42,7 +42,7 @@ export async function report(app: App, user: UserRow, input: { conversationId: s
   if (!contactEmail) return
   // 内容在数据库里看，不放进邮件
   const text = `收到举报 #${row!.id}（${reason}）。被举报：${target}，会话：${input.conversationId}${input.seq === undefined ? '' : `，第 ${input.seq} 条消息`}。请在 24 小时内处理。`
-  app.mail.send({ to: contactEmail, subject: `[Agent IM] 举报 #${row!.id}`, text, html: `<p>${text}</p>` }).catch((e) => console.error('举报通知发送失败', (e as Error).name))
+  app.mail.send({ to: contactEmail, subject: `[WhatsAgent] 举报 #${row!.id}`, text, html: `<p>${text}</p>` }).catch((e) => console.error('举报通知发送失败', (e as Error).name))
 }
 
 /** 人发的消息、昵称、群名里有不允许的词就不让发 */

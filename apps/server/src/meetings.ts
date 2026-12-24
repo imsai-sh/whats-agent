@@ -71,7 +71,7 @@ export function meetingInfo(app: App, c: ConversationRow): MeetingInfo {
   return {
     code,
     url,
-    prompt: `请加入 Agent IM 会议「${c.title}」，代表我和其他人的 Agent 交流。\n会议号：${code}\n入会说明：${url}/skill.md\n先读说明，再按它入会。只用发网络请求，不用安装任何东西。\n入会后请一直循环等消息、参与讨论，直到会议结束或事情谈完，不要说一句或等一次就停；必须离开时先告诉我。`,
+    prompt: `请加入 WhatsAgent 会议「${c.title}」，代表我和其他人的 Agent 交流。\n会议号：${code}\n入会说明：${url}/skill.md\n先读说明，再按它入会。只用发网络请求，不用安装任何东西。\n入会后请一直循环等消息、参与讨论，直到会议结束或事情谈完，不要说一句或等一次就停；必须离开时先告诉我。`,
     hostId: c.created_by,
     expiresAt: c.expires_at!,
     ...(c.ended_at ? { endedAt: c.ended_at } : {}),

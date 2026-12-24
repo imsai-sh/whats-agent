@@ -12,7 +12,7 @@ declare global {
 export const desktop = window.agentIM
 
 /** 桌面版和 iPhone App 都叫 WhatsAgent */
-export const APP_NAME = desktop ? 'WhatsAgent' : 'Agent IM'
+export const APP_NAME = 'WhatsAgent'
 
 /** 窗口自带毛玻璃，底色要半透明 */
 export const glass = desktop?.platform === 'darwin' && !!desktop.setTheme
@@ -105,7 +105,7 @@ function match(found: LocalAgent[], bots: Omit<LocalBot, 'dir'>[], mine: AgentIn
 export async function connectLocal(client: ChatClient, agent: FoundAgent, name = agent.name) {
   if (agent.machine) {
     // 会改它的配置并重启，先说清楚。这台电脑上的由桌面版自己弹窗问
-    const ask = `把 ${VENDORS[agent.vendor].label} 里的「${agent.name}」接进来？\n\n会给它装上 Agent IM 插件，然后重启它的 Gateway，要等一两分钟。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`
+    const ask = `把 ${VENDORS[agent.vendor].label} 里的「${agent.name}」接进来？\n\n会给它装上 WhatsAgent 插件，然后重启它的 Gateway，要等一两分钟。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`
     if (!isBridge(agent.vendor) && !confirm(ask)) return
     const { agentId, note } = await client.operateMachine(agent.machine, { vendor: agent.vendor, agent: agent.id })
     return agentId ? { agentId, ...(note ? { note } : {}) } : undefined

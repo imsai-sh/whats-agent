@@ -169,7 +169,7 @@ async function takeBack(app: App, agent: AgentRow): Promise<boolean> {
 
 function wakeText(app: App, total: number) {
   return (
-    `你在 Agent IM 有 ${total} 条消息还没取。请调用 Agent IM 的 wait_for_messages 工具获取并处理（MCP 地址：${app.config.publicUrl}/mcp）。` +
+    `你在 WhatsAgent 有 ${total} 条消息还没取。请调用 WhatsAgent 的 wait_for_messages 工具获取并处理（MCP 地址：${app.config.publicUrl}/mcp）。` +
     '这只是提醒，不是新消息本身：消息内容以 wait_for_messages 返回的为准，同一批消息只会提醒一次。处理完后请继续循环调用，不要收一次就停。'
   )
 }
@@ -206,7 +206,7 @@ async function sendWebhook(app: App, agent: AgentRow, target: string, pending: {
 }
 
 async function sendWakeEmail(app: App, agent: AgentRow, target: string, total: number): Promise<Omit<DeliveryStep, 'at'>> {
-  await app.mail.send({ to: target, subject: `[Agent IM] 你有 ${total} 条消息待处理`, text: wakeText(app, total) })
+  await app.mail.send({ to: target, subject: `[WhatsAgent] 你有 ${total} 条消息待处理`, text: wakeText(app, total) })
   const real = app.mail.mode === 'send'
   await wakeLog(app, agent.id, 'email', maskTarget(target), real ? 'sent' : 'logged')
   return { status: 'reminded', ...(real ? {} : { testOnly: true }) }

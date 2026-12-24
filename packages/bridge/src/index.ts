@@ -99,7 +99,7 @@ export class Bridge {
     }
   }
 
-  /** 从这台电脑上断开。Agent IM 里的身份和聊天记录不受影响 */
+  /** 从这台电脑上断开。WhatsAgent 里的身份和聊天记录不受影响 */
   async disconnect(agentId: string) {
     const r = this.running.get(agentId)
     r?.stop.abort()

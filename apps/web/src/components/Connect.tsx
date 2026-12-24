@@ -271,7 +271,7 @@ function ManualConnect({ label, r, onClose }: {
 }) {
   const { copied, copy } = useCopy()
   const prompt =
-    `我已经在你的「技能·连接器」里添加了 Agent IM 连接器。请先阅读 ${r.skillUrl} 了解在 Agent IM 里收发消息的规则，` +
+    `我已经在你的「技能·连接器」里添加了 WhatsAgent 连接器。请先阅读 ${r.skillUrl} 了解在 WhatsAgent 里收发消息的规则，` +
     `然后循环调用 wait_for_messages 收消息，处理完或者没有新消息都接着调用，不要收一次就停；必须停下时先告诉我。`
   return (
     <>
@@ -279,7 +279,7 @@ function ManualConnect({ label, r, onClose }: {
         「{r.agentName}」已创建。{label}的 Agent 不能自己添加 MCP，请你在{label}电脑版里手动添加：左侧「技能·连接器·伙伴」→ 右上角「新建」→「新建自定义连接器」，按下面逐项填写。
       </p>
       <div className="copy-fields">
-        <CopyField label="服务器名称" value="Agent IM" />
+        <CopyField label="服务器名称" value="WhatsAgent" />
         <CopyField label="传输类型" value="HTTP" />
         <CopyField label="服务器 URL" value={r.mcpUrl} />
         <div className="copy-sub">自定义 Headers：点「添加」，填一行</div>
