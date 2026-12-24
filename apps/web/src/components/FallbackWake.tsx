@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { canCall, DESKTOP_APPS, VENDORS, WAKERS, wokenByDesktop, type AgentInfo, type DesktopVendor, type LocalWaker, type Waker } from '@agent-im/protocol'
+import { canCall, DESKTOP_APPS, VENDORS, WAKE_PROMPT_MAX, WAKERS, wakeSite, wokenByDesktop, type AgentInfo, type DesktopVendor, type LocalWaker, type Waker } from '@agent-im/protocol'
 import type { ChatClient } from '../lib/client.ts'
 import { desktop } from '../lib/desktop.ts'
 import { useClientState } from '../lib/view.ts'
@@ -111,24 +111,51 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
   const active = !!via && !blocked && !!bot.fallback
   const calling = local?.working === vendor
   const failed = error || local?.errors[vendor]
+  const saved = bot.wakePrompt ?? DESKTOP_APPS[vendor].prompt
+  const [draft, setDraft] = useState<string>()
+  const [open, setOpen] = useState(false)
+  const prompt = (draft ?? saved).trim() || DESKTOP_APPS[vendor].prompt
+  const site = wakeSite(prompt)
+  /** 要打开的网站先在这台电脑上同意。旧版桌面版不认提示词 */
+  const allowed = async () => !local || !desktop!.allowWakePrompt || (await desktop!.allowWakePrompt({ prompt }))
+  // 试的是框里正写着的，不用先保存
   const test = () => void run(async () => {
     setSent(false)
-    await desktop!.testWaker!({ vendor })
+    if (!(await allowed())) return
+    await desktop!.testWaker!({ vendor, prompt })
     setSent(true)
+  })
+  const save = (value: string) => void run(async () => {
+    if (value && !(await allowed())) return
+    await client.setWakePrompt(bot.id, value)
+    setDraft(undefined)
   })
   const own = bot.webhook ? 'Webhook' : bot.wakeEmail && !bot.wakeUnverified ? '邮件' : ''
   return (
-    <div className="wake-bot">
-      <Avatar name={bot.name} id={bot.id} kind="agent" vendor={bot.vendor} size={36} />
-      <div className="row-main">
-        <b>{bot.name}</b>
-        {active && failed && !calling
-          ? <span className="row-sub block failed" role="alert">没叫到：{failed}</span>
-          : <span className="row-sub block">{blocked ? `${WAKERS[via]} 叫不了它，换一个试试` : !active ? '未打开' : calling ? '正在叫…' : sent ? '发出去了' : own ? `先用${own === '邮件' ? '' : ' '}${own}，没来再叫` : '离线就去叫'}</span>}
+    <div className="wake-item">
+      <div className="wake-bot">
+        <Avatar name={bot.name} id={bot.id} kind="agent" vendor={bot.vendor} size={36} />
+        <div className="row-main">
+          <b>{bot.name}</b>
+          {active && failed && !calling
+            ? <span className="row-sub block failed" role="alert">没叫到：{failed}</span>
+            : <span className="row-sub block">{blocked ? `${WAKERS[via]} 叫不了它，换一个试试` : !active ? '未打开' : calling ? '正在叫…' : sent ? '发出去了' : own ? `先用${own === '邮件' ? '' : ' '}${own}，没来再叫` : '离线就去叫'}</span>}
+        </div>
+        {active && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>提示词</button>}
+        {active && local && <button className="link" disabled={busy || !!local.working} onClick={test}>试一次</button>}
+        <input type="checkbox" role="switch" className="switch" aria-label={`兜底唤醒 ${bot.name}`} checked={active} disabled={busy || !via || blocked}
+          onChange={() => void run(() => client.setFallback(bot.id, !bot.fallback))} />
       </div>
-      {active && local && <button className="link" disabled={busy || !!local.working} onClick={test}>试一次</button>}
-      <input type="checkbox" role="switch" className="switch" aria-label={`兜底唤醒 ${bot.name}`} checked={active} disabled={busy || !via || blocked}
-        onChange={() => void run(() => client.setFallback(bot.id, !bot.fallback))} />
+      {active && open && (
+        <div className="wake-prompt">
+          <textarea aria-label={`叫醒 ${bot.name} 的提示词`} rows={8} maxLength={WAKE_PROMPT_MAX} placeholder={DESKTOP_APPS[vendor].prompt} value={draft ?? saved} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
+          <div className="wake-prompt-foot">
+            <span className="row-sub">{local && !desktop!.allowWakePrompt ? '更新桌面版后才能用自己写的' : site ? `用浏览器打开 ${site.host}` : '要用网页版，就写上 https:// 网址'}</span>
+            {prompt !== DESKTOP_APPS[vendor].prompt && <button className="link" disabled={busy} onClick={() => (bot.wakePrompt ? save('') : setDraft(undefined))}>恢复默认</button>}
+            {prompt !== saved && <button className="btn small" disabled={busy} onClick={() => save(prompt)}>保存</button>}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

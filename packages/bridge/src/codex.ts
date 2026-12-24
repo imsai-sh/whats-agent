@@ -65,7 +65,7 @@ export const codex: Engine = {
         await initialize(rpc)
         const options = {
           cwd: turn.cwd,
-          developerInstructions: turn.instructions,
+          ...(turn.instructions ? { developerInstructions: turn.instructions } : {}),
           // 受限时，自己的文件夹里随便改，出了文件夹或要联网就来问主人。两种都写死，不受主人平时的设置影响，
           // 只有他在 ~/.codex/rules 里设过总是允许的命令仍然不问
           ...(turn.full ? { sandbox: 'danger-full-access', approvalPolicy: 'never' } : { sandbox: 'workspace-write', approvalPolicy: 'on-request' }),

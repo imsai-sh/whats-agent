@@ -11,7 +11,7 @@ import { cleanName, createSession, deleteSession, publicUser, renameUser, userFr
 import { activateAgent, bindAgent, createPairing, getUsablePairing, ownAgent, pairingPrompt, renameAgent, revokeAgent, setOrcaWebhook } from './agents.ts'
 import { HttpError, type App } from './app.ts'
 import { deleteAccount } from './delete-account.ts'
-import { channelInfo, checkDesktopWake, clearChannel, finishDesktopWake, nextDesktopWake, setChannel, setFallback } from './desktop-wake.ts'
+import { channelInfo, checkDesktopWake, clearChannel, finishDesktopWake, nextDesktopWake, setChannel, setFallback, setWakePrompt } from './desktop-wake.ts'
 import { decide, requestStop } from './cards.ts'
 import {
   addMember,
@@ -321,6 +321,7 @@ export function createApi(app: App) {
           ...(cfg.email ? { wakeEmail: cfg.email } : {}),
           ...(hasFallback(a, desktopWake?.via) ? { wakeConfigured: true } : {}),
           ...(a.fallback ? { fallback: true } : {}),
+          ...(a.wake_prompt ? { wakePrompt: a.wake_prompt } : {}),
           // 地址里可能带密钥：只告诉主人是哪个网站，用哈希标识具体是哪个地址
           ...(a.vendor !== 'orca' && cfg.webhookUrl
             ? { webhook: { origin: new URL(cfg.webhookUrl).origin, version: sha256(cfg.webhookUrl), authorized: !!cfg.webhookAuthorization } }
@@ -377,6 +378,12 @@ export function createApi(app: App) {
   api.post('/agents/:id/fallback', async (c) => {
     const agent = await ownAgent(app, c.var.user.id, c.req.param('id'))
     await setFallback(app, agent, (await body(c)).on === true)
+    return c.json({ ok: true })
+  })
+
+  /** 兜底唤醒这个 Bot 的提示词。传空的恢复默认 */
+  api.post('/agents/:id/wake-prompt', async (c) => {
+    await setWakePrompt(app, await ownAgent(app, c.var.user.id, c.req.param('id')), (await body(c)).prompt)
     return c.json({ ok: true })
   })
 

@@ -157,8 +157,9 @@ function acp(agent: AcpAgent): Engine {
             // 每一步都先来问我们，由上面的规则决定要不要打扰主人
             const { currentModeId, availableModes = [] } = session.modes ?? {}
             if (currentModeId !== 'default' && availableModes.some((m: { id: string }) => m.id === 'default')) await rpc.request('session/set_mode', { sessionId, modeId: 'default' })
-            const rules = [turn.instructions, ...(turn.full ? [] : [agent.tip, `被拒绝时：${DENIED}`])].filter(Boolean).join('\n')
-            const { stopReason } = await rpc.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: `<规则>\n${rules}\n</规则>\n\n${turn.prompt}` }] })
+            // 没有规则的（兜底唤醒）原样发，不加别的
+            const rules = turn.instructions && [turn.instructions, ...(turn.full ? [] : [agent.tip, `被拒绝时：${DENIED}`])].filter(Boolean).join('\n')
+            const { stopReason } = await rpc.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: rules ? `<规则>\n${rules}\n</规则>\n\n${turn.prompt}` : turn.prompt }] })
             if (stopReason === 'refusal') throw new Error('它拒绝回答这个问题')
             return answer
           } catch (e) {

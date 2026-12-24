@@ -7,8 +7,19 @@ export interface Engine {
   run(turn: Turn, host: Host): Promise<string>
   /** 陪外人聊天：不给任何工具，碰不到主人的文件、命令和账号。没有实现的用 run 陪聊，要批准的一律拒绝 */
   chat?(turn: Pick<Turn, 'prompt' | 'instructions' | 'signal'>): Promise<string>
+  /**
+   * 只替主人操作一下界面：主人的配置、记忆、文件一概不带，每一步都先问 allow，返回字符串就是不允许的原因。
+   * browser：用 Chrome 插件操作网页，不给命令行；否则只给命令行
+   */
+  operate?(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, browser: boolean, allow: (tool: string, input: Record<string, any>) => Promise<true | string>): Promise<Sent>
   /** 主人用它干过活的文件夹。只取路径，不读对话内容 */
   folders(): Promise<Folder[]>
+}
+
+/** 那句话发出去了没有，没有的话是为什么 */
+export interface Sent {
+  sent: boolean
+  reason: string
 }
 
 export interface Folder {

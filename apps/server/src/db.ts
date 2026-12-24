@@ -129,6 +129,7 @@ export interface AgentRow {
   host: string | null
   machine_id: string | null
   fallback: boolean
+  wake_prompt: string | null
 }
 
 export interface ConversationRow {

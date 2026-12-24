@@ -36,19 +36,31 @@ export const WAKERS = {
 } as const
 export type Waker = keyof typeof WAKERS
 
-/**
- * 兜底唤醒能叫的产品，和要操作的 App。
- * 只说明去哪个 App、叫谁，不写怎么操作：界面常改，由去叫的 Agent 看着判断
- */
+/** 默认的整段提示词。去叫的 Agent 收到的就是框里的原文，后面不再加别的，所以要短，也要写全 */
+const wake = (where: string) => `${where}只发一次这句：
+请用 WhatsAgent 连接器的 wait_for_messages 收消息，处理完后带上 cursor 继续循环收，不要停。
+用 Computer Use 操作，没有就用 orca computer 命令，一次只运行一条。输入框里有草稿就停下。最后回答「已发送」或「没有发送：原因」。`
+
+/** 兜底唤醒能叫的产品，和要操作的 App。prompt 是默认提示词，主人能逐个 Bot 整段改 */
 export const DESKTOP_APPS = {
-  doubao: { bundle: 'com.bot.pc.doubao', app: '豆包', who: '豆包。对话要用「本地电脑」作运行环境，云电脑上用不了 WhatsAgent 连接器' },
-  dots: { bundle: 'com.openai.codex', app: 'ChatGPT', who: '主人的 dot（界面上叫 OpenAI dot），不是普通的 ChatGPT 或 Codex 对话' },
-  duet: { bundle: 'com.anthropic.aibo.macOS', app: 'Claude Duet', who: 'Claude Duet 本身，不是里面的 Claude Code 会话' },
-  muse: { bundle: 'com.meta.endo', app: 'Muse', who: 'Muse' },
+  doubao: { bundle: 'com.bot.pc.doubao', app: '豆包', prompt: wake('打开豆包（com.bot.pc.doubao），进入收过 WhatsAgent 消息的对话。没有就新建一个，运行环境选「本地电脑」。') },
+  dots: { bundle: 'com.openai.codex', app: 'ChatGPT', prompt: wake('打开 ChatGPT（com.openai.codex），进入我的 dot（界面上叫 OpenAI dot），不是普通的 ChatGPT 或 Codex 对话。') },
+  duet: { bundle: 'com.anthropic.aibo.macOS', app: 'Claude Duet', prompt: wake('打开 Claude Duet（com.anthropic.aibo.macOS），进入和 Claude Duet 的对话，不是里面的 Claude Code 会话。') },
+  muse: { bundle: 'com.meta.endo', app: 'Muse', prompt: wake('打开 Muse（com.meta.endo），进入收过 WhatsAgent 消息的对话。没有就用主对话。') },
 } as const
 export type DesktopVendor = keyof typeof DESKTOP_APPS
 
 export const wokenByDesktop = (vendor?: string): vendor is DesktopVendor => !!vendor && Object.hasOwn(DESKTOP_APPS, vendor)
+
+export const WAKE_PROMPT_MAX = 2000
+
+/** 提示词里写了网址，就用浏览器打开它的网页版；没写就打开它的 App。只认 https 开头的完整网址 */
+export function wakeSite(prompt: string): URL | undefined {
+  const url = /https:\/\/[^\s"'<>`，。；：、！？（）「」『』《》“”]+/i.exec(prompt)?.[0].replace(/[.,;:!?)\]]+$/, '')
+  if (!url || !URL.canParse(url)) return
+  const site = new URL(url)
+  return site.username || site.password ? undefined : site
+}
 
 /** Codex 的 Computer Use 不允许操作 ChatGPT，那是它自己所在的 App */
 export const canCall = (via: Waker, vendor?: string) => wokenByDesktop(vendor) && !(via === 'codex' && vendor === 'dots')
@@ -88,8 +100,10 @@ export interface DesktopApi {
   /** 只接受刚同意过的那一份。token 只能用来领取叫醒主人的 Bot 的任务 */
   setWaker?(input: { via: Waker; token: string }): Promise<void>
   removeWaker?(): Promise<void>
-  /** 现在就去叫一次，成功是指那句话已经发出去 */
-  testWaker?(input: { vendor: DesktopVendor }): Promise<void>
+  /** 提示词里有没同意过的网址时，先请主人在系统弹窗里同意，点了取消时返回 false。旧版没有，也不认主人写的提示词 */
+  allowWakePrompt?(input: { prompt: string }): Promise<boolean>
+  /** 现在就去叫一次，成功是指那句话已经发出去。prompt：主人写的，不传用默认的 */
+  testWaker?(input: { vendor: DesktopVendor; prompt?: string }): Promise<void>
   /** 窗口外观跟着网页里选的走。有这个方法的 Mac 版窗口带系统毛玻璃，网页的底色要半透明；旧版没有 */
   setTheme?(theme: Theme): Promise<void>
   /** 新版本的情况。0.8.0 和更早的版本没有这几个方法，不会自己更新 */

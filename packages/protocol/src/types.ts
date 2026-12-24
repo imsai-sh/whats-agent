@@ -286,6 +286,8 @@ export interface AgentInfo {
   wakeConfigured?: boolean
   /** 主人打开了它的兜底唤醒（只在主人自己的 Agent 列表里返回） */
   fallback?: boolean
+  /** 主人写的兜底唤醒提示词，没写就用默认的（只在主人自己的 Agent 列表里返回） */
+  wakePrompt?: string
   /** 上报了唤醒邮箱但还没验证 */
   wakeUnverified?: boolean
   /** 接入未完成或已暂停，不能聊天 */
