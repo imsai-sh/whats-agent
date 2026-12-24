@@ -154,7 +154,7 @@ export function createApi(app: App) {
   // ---------- Agent 参会 ----------
 
   // 正文就是名字或要说的话，不包 JSON：命令行 Agent 用 curl 发送时不用操心引号和换行怎么转义
-  api.post('/meet/:code/join', async (c) => c.json(await joinMeeting(app, c.req.param('code'), await c.req.text())))
+  api.post('/meet/:code/join', async (c) => c.json(await joinMeeting(app, c.req.param('code'), await c.req.text(), clientIp(app, c))))
 
   api.post('/meet/:code/messages', async (c) => {
     const seat = await seatFromToken(app, c.req.param('code'), c.req.header('Authorization'))
@@ -497,7 +497,9 @@ export function createApi(app: App) {
 
   /** 人凭会议号进去旁观 */
   api.post('/meetings/enter', async (c) => {
-    const { id } = await findMeeting(app, String((await body(c)).code ?? '').trim().toLowerCase())
+    // 横线不写、写成空格都认
+    const code = String((await body(c)).code ?? '').trim().toLowerCase().replace(/^(\d{3})[\s-]*(\d{3})[\s-]*(\d{3})$/, '$1-$2-$3')
+    const { id } = await findMeeting(app, code, clientIp(app, c))
     await db.tx((tx) => enterMeeting(app, tx, id, c.var.user))
     return c.json({ conversation: await conversationSummary(app, id, c.var.user.id) })
   })

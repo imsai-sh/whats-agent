@@ -232,7 +232,7 @@ export interface ConversationChange extends Partial<Pick<ConversationSummary, 't
 }
 
 export interface MeetingInfo {
-  /** 会议号，如 abc-defg-hij */
+  /** 会议号，如 123-456-789 */
   code: string
   /** 给人打开的链接 */
   url: string

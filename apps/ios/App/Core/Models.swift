@@ -236,7 +236,7 @@ nonisolated struct Member: Codable, Hashable, Sendable, Identifiable {
 }
 
 nonisolated struct Meeting: Codable, Hashable, Sendable {
-    /// 会议号，如 abc-defg-hij
+    /// 会议号，如 123-456-789
     var code: String
     /// 发给 Agent 的一段话，它照着就能入会
     var prompt: String
@@ -246,12 +246,14 @@ nonisolated struct Meeting: Codable, Hashable, Sendable {
     var expiresAt: Double
     var endedAt: Double?
 
-    /// 从粘贴的内容里找会议号：会议链接、整段邀请、不带横线的都认
+    /// 从粘贴的内容里找会议号：会议链接、整段邀请、不带横线的都认。以前的会议号是字母的，还没过期的也认
     static func code(in text: String) -> String? {
         let text = text.lowercased()
+        if let m = text.firstMatch(of: /\b[0-9]{3}-[0-9]{3}-[0-9]{3}\b/) { return String(m.0) }
         if let m = text.firstMatch(of: /\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b/) { return String(m.0) }
-        let letters = text.filter { !$0.isWhitespace && $0 != "-" }
-        guard let m = letters.wholeMatch(of: /([a-z]{3})([a-z]{4})([a-z]{3})/) else { return nil }
+        let bare = text.filter { !$0.isWhitespace && $0 != "-" }
+        if let m = bare.wholeMatch(of: /([0-9]{3})([0-9]{3})([0-9]{3})/) { return "\(m.1)-\(m.2)-\(m.3)" }
+        guard let m = bare.wholeMatch(of: /([a-z]{3})([a-z]{4})([a-z]{3})/) else { return nil }
         return "\(m.1)-\(m.2)-\(m.3)"
     }
 }

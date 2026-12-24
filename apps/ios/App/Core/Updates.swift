@@ -11,13 +11,18 @@ nonisolated struct Release: Codable, Equatable, Sendable {
     var minBuild: Int?
     /// TestFlight 或 App Store 的链接
     var url: URL
+
+    /// 提示里怎么写新版和现在这版。版本号一样、只是构建号变了时，要带上构建号，不然看着是同一个版本
+    func names(version: String = Updates.version, build: Int = Updates.build) -> (new: String, current: String) {
+        self.version == version ? ("\(self.version) (\(self.build))", "\(version) (\(build))") : (self.version, version)
+    }
 }
 
 /// 新版本检测：启动和回到前台时看一眼，最多每小时一次
 @Observable
 final class Updates {
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    static let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+    nonisolated static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    nonisolated static let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
 
     let build: Int
     private(set) var release: Release?

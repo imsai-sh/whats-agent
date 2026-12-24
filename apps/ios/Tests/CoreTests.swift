@@ -83,7 +83,10 @@ struct StoreTests {
         for text in ["abc-defg-hij", " ABC-DEFG-HIJ ", "abcdefghij", "abc defg hij", "https://im.example.com/meet/abc-defg-hij", "请加入 Agent IM 会议「联调」\n会议号：abc-defg-hij\n入会说明：https://im.example.com/meet/abc-defg-hij/skill.md"] {
             #expect(Meeting.code(in: text) == "abc-defg-hij", "\(text)")
         }
-        for text in ["", "你好", "abc-defg", "https://im.example.com/i/abcdefghijkl"] { #expect(Meeting.code(in: text) == nil, "\(text)") }
+        for text in ["123-456-789", " 123456789 ", "123 456 789", "https://im.example.com/meet/123-456-789", "请加入 Agent IM 会议「3-14 联调」\n会议号：123-456-789\n入会说明：https://im.example.com/meet/123-456-789/skill.md"] {
+            #expect(Meeting.code(in: text) == "123-456-789", "\(text)")
+        }
+        for text in ["", "你好", "abc-defg", "123-456", "138-1234-5678", "1234567890", "https://im.example.com/i/abcdefghijkl"] { #expect(Meeting.code(in: text) == nil, "\(text)") }
     }
 
     @Test func 会议里点到名才提醒() {
@@ -303,6 +306,12 @@ struct AccessTests {
         u.set(Release(version: "0.3.0", build: 8, url: URL(string: "https://example.com/app")!))
         #expect(u.notice?.build == 8)
         UserDefaults.standard.removeObject(forKey: "skippedBuild")
+    }
+
+    @Test func 版本号一样时带上构建号() throws {
+        let release = Release(version: "1.0.1", build: 10, url: URL(string: "https://example.com/app")!)
+        #expect(release.names(version: "1.0.1", build: 9) == ("1.0.1 (10)", "1.0.1 (9)"))
+        #expect(release.names(version: "1.0.0", build: 7) == ("1.0.1", "1.0.0"))
     }
 
     @Test func 下次打开时直接提示_但必须更新要重新问过服务器() throws {
