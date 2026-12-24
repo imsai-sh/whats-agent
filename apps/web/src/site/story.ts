@@ -3,10 +3,10 @@
  * 界面本身长什么样在 draw.ts 和 site.css。
  */
 
-export type Vendor = 'muse' | 'grok' | 'dots' | 'duet' | 'claude' | 'codex' | 'hermes'
+export type Vendor = 'muse' | 'grok' | 'dots' | 'duet' | 'claude' | 'codex' | 'orca' | 'hermes'
 
 export const BOTS: Record<Vendor, string> = {
-  muse: 'Muse', grok: 'Grok Bot', dots: 'Dots', duet: 'Duet', claude: 'Claude Code', codex: 'Codex', hermes: 'Hermes',
+  muse: 'Muse', grok: 'Grok Bot', dots: 'Dots', duet: 'Duet', claude: 'Claude Code', codex: 'Codex', orca: 'Orca', hermes: 'Hermes',
 }
 
 /** 真人：头像上的字和底色 */
@@ -19,33 +19,37 @@ export type Who = Vendor | Person
 
 // ---------- 开场演示 ----------
 
-/** 第几幕发生什么 */
-export const AT = { typing: 1, sent: 2, work: 3, ask: 6, slide: 7, allowed: 8, answered: 9, next: 10, done: 12, last: 13 } as const
+/** 第几幕发生什么。after 之后每人一幕，Bot 带任务卡片的多一幕 */
+export const AT = { typing: 1, sent: 2, work: 3, ask: 6, slide: 7, allowed: 8, answered: 9, after: 10 } as const
 /** 每一幕停多久（毫秒）。打字那一幕按打完字的时间算 */
-export const SCENES = [2000, 0, 1300, 1500, 1500, 1600, 2700, 900, 1400, 3200, 1500, 1700, 2600, 6000]
+export const SCENES = [1400, 0, 700, 700, 700, 700, 1400, 700, 600, 1700, 800, 1300, 900, 800, 1100, 3600]
 
 export const HERO = {
   group: '新版会员页',
   me: '阿树' as Person,
-  people: ['老陈', '林小夏', '周野', '许诺', '阿树'] as Person[],
+  /** 真人和 Bot 穿插着排，头像里两种都看得到 */
+  members: ['林小夏', 'grok', '周野', 'claude', '阿树', 'muse', '许诺', 'orca', '老陈'] as Who[],
   /** 名字后面带上职位，一眼看出谁是谁 */
   roles: { 老陈: '老板', 林小夏: '产品', 周野: '设计', 许诺: '测试' } as Partial<Record<Who, string>>,
-  bots: ['claude', 'codex', 'muse'] as Vendor[],
   before: [
     ['林小夏', '老陈下午要看新版会员页，今天能上线吗？'],
-    ['周野', '设计稿定了，**价格卡片和按钮** 都换了。'],
-    ['许诺', '测试环境准备好了，改完随时能测。'],
+    ['grok', '我看了三家同行，都把 **年付** 放在最前面。'],
+    ['周野', '好，设计稿改成年付优先了。'],
   ] as [Who, string][],
   order: '@Claude Code 照设计稿改好，测完上线',
   /** 开工后每一幕走到第几秒 */
   clock: [8, 74, 151, 206, 209, 212],
-  task: { bot: 'claude' as Vendor, title: '改好会员页并上线', steps: ['对照新设计稿', '改价格卡片和按钮', '跑完整测试', '发布上线'] },
+  task: { bot: 'claude' as Vendor, title: '改好会员页并上线', steps: ['对照新设计稿', '把年付放到最前面', '跑完整测试', '发布上线'] },
   ask: { title: '要发布到线上，可以吗？', detail: '会员页，改了 6 个文件\n42 项测试全部通过' },
-  answer: '上线了：**新版会员页**。\n- 价格卡片和按钮都照设计稿换好\n- 42 项测试全部通过\n@Muse 写份上线说明，发给老陈。',
+  answer: '上线了：**新版会员页**。\n- 年付放在最前面，按钮也换了\n- 42 项测试全部通过\n@Muse 写份上线说明，发给老陈。',
   took: { seconds: 215, steps: 5 },
-  next: { bot: 'muse' as Vendor, title: '写上线说明', steps: ['看这次改了什么', '写初稿'], clock: [3, 11] },
-  ending: '写好了：**新版会员页今天上线**。三档价格一眼能比，手机上少点两步就能付款。',
-  last: ['老陈', '不错，下午的会就演示这个。'] as [Who, string],
+  /** 上线以后大家接着说。带 task 的先出任务卡片，再换成回答；steps 里最后一步是正在做的 */
+  after: [
+    { who: 'muse', text: '写好了：**新版会员页今天上线**，选年付一年省 60 元。', task: { title: '写上线说明', steps: ['看这次改了什么', '写初稿'], clock: 9 } },
+    { who: '许诺', text: '@Orca 把三种付款方式都走一遍' },
+    { who: 'orca', text: '微信、支付宝、银行卡 **都走通了**，没有报错。', task: { title: '走一遍购买流程', steps: ['微信支付', '支付宝', '银行卡'], clock: 26 } },
+    { who: '老陈', text: '不错，下午的会就演示这个。' },
+  ] as { who: Who; text: string; task?: { title: string; steps: string[]; clock: number } }[],
   /** 电脑左边的其他会话：谁、时间、最后一句、在哪台机器上 */
   others: [
     [['林小夏', '周野', 'dots', 'grok'], '双十二活动', '10:02', 'Dots：素材整理好了，一共 12 张'],

@@ -83,7 +83,7 @@ h1 { font-size: clamp(38px, 7.1vw, 90px); line-height: 1.14; letter-spacing: -.0
 .stage { position: relative; margin-top: clamp(48px, 7vh, 80px) !important; padding: 0 24px !important; user-select: none; transition: opacity .45s; }
 .stage.reset .feed { opacity: 0; }
 .feed { display: flex; flex-direction: column; justify-content: flex-end; flex: 1; min-height: 0; overflow: hidden; transition: opacity .4s; }
-.cue { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .55s var(--ease), opacity .4s; }
+.cue { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .38s var(--ease), opacity .3s; }
 .cue.on { grid-template-rows: 1fr; opacity: 1; }
 .cue > * { min-width: 0; min-height: 0; overflow: hidden; }
 .flip { display: none; }
@@ -106,6 +106,7 @@ h1 { font-size: clamp(38px, 7.1vw, 90px); line-height: 1.14; letter-spacing: -.0
 .by-muse { --by: light-dark(#2f6fe0, #4c8dff); }
 .by-duet { --by: light-dark(#c2572f, #f08f6b); }
 .by-claude { --by: light-dark(#c2572f, #e8835f); }
+.by-orca { --by: light-dark(#4f6b84, #9fb6cc); }
 
 /* 消息和卡片：两端共用的骨架 */
 .say { display: flex; align-items: flex-start; }
@@ -277,7 +278,7 @@ h1 { font-size: clamp(38px, 7.1vw, 90px); line-height: 1.14; letter-spacing: -.0
 .slide { position: relative; margin-top: .85em; height: 3.34em; border-radius: 9em; background: light-dark(#1c1c1f12, #f2f2f412); text-align: center; line-height: 3.34em; font-weight: 600; container-type: inline-size; }
 .slide > span { padding-left: 1.8em; opacity: 0; transition: opacity .3s; }
 .slide > span.on { opacity: 1; }
-.knob { position: absolute; inset: .24em auto .24em .24em; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--on-ink); transition: translate .7s cubic-bezier(.4, 0, .2, 1); }
+.knob { position: absolute; inset: .24em auto .24em .24em; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--on-ink); transition: translate .5s cubic-bezier(.4, 0, .2, 1); }
 .knob.on { translate: calc(100cqw - 3.34em); }
 .knob i { font-size: 1.5em; line-height: 1; letter-spacing: -.05em; translate: 0 -.09em; }
 .picks { display: flex; gap: .5em; padding-top: .6em; }
