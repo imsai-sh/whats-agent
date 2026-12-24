@@ -5,7 +5,7 @@ export interface Engine {
   /** 命令名，或桌面 App 的位置，用来判断这台电脑上装没装 */
   command: string
   run(turn: Turn, host: Host): Promise<string>
-  /** 陪外人聊天：不给任何工具，碰不到主人的文件、命令和账号。保证不了的就不要实现，外人的话会直接丢掉 */
+  /** 陪外人聊天：不给任何工具，碰不到主人的文件、命令和账号。没有实现的用 run 陪聊，要批准的一律拒绝 */
   chat?(turn: Pick<Turn, 'prompt' | 'instructions' | 'signal'>): Promise<string>
   /** 主人用它干过活的文件夹。只取路径，不读对话内容 */
   folders(): Promise<Folder[]>

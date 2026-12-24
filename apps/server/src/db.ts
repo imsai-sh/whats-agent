@@ -125,6 +125,7 @@ export interface AgentRow {
   last_poll_at: number
   waking_until: number
   access: Access | null
+  allow_direct: boolean
   machine: string | null
   machine_id: string | null
   fallback: boolean
@@ -169,7 +170,7 @@ export async function isMember(sql: Sql, conversationId: string, memberId: strin
 export async function getMembers(sql: Sql, ...conversationIds: string[]): Promise<MemberRow[]> {
   const rows = await sql.query(
     `SELECT m.conversation_id, m.member_id, m.member_kind, m.read_seq, COALESCE(u.display_name, a.name, s.name) AS name, u.avatar,
-            a.owner_id, ou.display_name AS owner_name, a.vendor, a.access, a.wake_config, dc.via, a.fallback, COALESCE(a.last_poll_at, s.last_poll_at) AS last_poll_at, s.id AS seat_id
+            a.owner_id, ou.display_name AS owner_name, a.vendor, a.access, a.allow_direct, a.wake_config, dc.via, a.fallback, COALESCE(a.last_poll_at, s.last_poll_at) AS last_poll_at, s.id AS seat_id
        FROM members m
        LEFT JOIN users u ON m.member_kind = 'human' AND u.id = m.member_id
        LEFT JOIN agents a ON m.member_kind = 'agent' AND a.id = m.member_id
@@ -191,7 +192,7 @@ export async function getMembers(sql: Sql, ...conversationIds: string[]): Promis
     name: r.name ?? '(已删除)',
     ...(r.avatar ? { avatar: r.avatar } : {}),
     ...(r.owner_id
-      ? { ownerId: r.owner_id, ownerName: r.owner_name ?? undefined, vendor: r.vendor, wakeReady: !!via, ...(via ? { wakeVia: via } : {}), access: r.access ?? defaultAccess(r.vendor) }
+      ? { ownerId: r.owner_id, ownerName: r.owner_name ?? undefined, vendor: r.vendor, wakeReady: !!via, ...(via ? { wakeVia: via } : {}), access: r.access ?? defaultAccess(r.vendor), ...(r.allow_direct ? { allowDirect: true } : {}) }
       : {}),
     ...(r.seat_id ? { seat: true } : {}),
     }
@@ -208,6 +209,7 @@ export function agentInfo(a: AgentRow, ownerName?: string): AgentInfo {
     ownerId: a.owner_id,
     ...(ownerName ? { ownerName } : {}),
     access: a.access ?? defaultAccess(a.vendor),
+    ...(a.allow_direct ? { allowDirect: true } : {}),
     wakeConfigured: !!a.wake_config,
     ...(wakeUnverified(a) ? { wakeUnverified: true } : {}),
     ...(a.activated_at ? {} : { setupPending: true }),

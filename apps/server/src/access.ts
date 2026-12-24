@@ -1,4 +1,4 @@
-import { accessOptions, isBridge, isFromOutsider, type Access, type DecisionCard, type StoredMessage } from '@agent-im/protocol'
+import { ACCESS, defaultAccess, isBridge, isFromOutsider, type Access, type DecisionCard, type StoredMessage } from '@agent-im/protocol'
 import { HttpError, now, type App } from './app.ts'
 import { ownAgent } from './agents.ts'
 import { cardId, clip, openCards, settle, type CardRow } from './cards.ts'
@@ -13,9 +13,9 @@ import { append, getMany, notifyAgent } from './messages.ts'
 
 const EXCERPT = 40
 
-export function checkAccess(vendor: string, access: unknown): Access {
-  const found = accessOptions(vendor).find((a) => a === access)
-  if (!found) throw new HttpError(400, 'invalid_access', '这个 Bot 不支持这样设置')
+export function checkAccess(access: unknown): Access {
+  const found = ACCESS.find((a) => a === access)
+  if (!found) throw new HttpError(400, 'invalid_access', '没有这种设置')
   return found
 }
 
@@ -41,7 +41,7 @@ export async function askGuest(app: App, tx: Tx, members: MemberRow[], agent: Me
     ...(detail ? { detail } : {}),
     options: [
       { id: 'once', label: '同意', tone: 'primary' },
-      ...(!reason && accessOptions(agent.vendor).includes('all') ? [{ id: 'always', label: isBridge(agent.vendor) ? '以后谁来陪聊都不用问' : '以后谁找都可以' }] : []),
+      ...(!reason ? [{ id: 'always', label: isBridge(agent.vendor) ? '以后谁来陪聊都不用问' : '以后谁找都可以' }] : []),
       { id: 'deny', label: '不行', tone: 'danger' },
     ],
     status: 'pending',
@@ -79,7 +79,7 @@ export async function answerGuest(app: App, tx: Tx, row: CardRow<DecisionCard>, 
 /** 主人改设置。带上刚才被挡住的那条消息时，按新设置马上处理它 */
 export async function setAccess(app: App, ownerId: string, agentId: string, input: unknown, blocked?: { conversationId: string; seq: number }) {
   const agent = await ownAgent(app, ownerId, agentId)
-  const access = checkAccess(agent.vendor, input)
+  const access = checkAccess(input)
   await app.db.tx(async (tx) => {
     if (blocked) await tx.one('SELECT 1 FROM conversations WHERE id = $1 FOR UPDATE', [blocked.conversationId])
     await storeAccess(app, tx, ownerId, agentId, access)
@@ -96,6 +96,15 @@ export async function setAccess(app: App, ownerId: string, agentId: string, inpu
     if (!waiting || message.deliveries?.some((d) => d.agentId === agentId)) return
     if (access === 'all') await notifyAgent(app, tx, blocked.conversationId, blocked.seq, agentId)
     else await askGuest(app, tx, members, me, message)
+  })
+}
+
+/** 主人决定别人能不能和它单聊。已有的单聊留着，关掉后说的话不再送给它 */
+export async function setAllowDirect(app: App, ownerId: string, agentId: string, allow: boolean) {
+  const agent = await ownAgent(app, ownerId, agentId)
+  if (allow && (agent.access ?? defaultAccess(agent.vendor)) !== 'all') throw new HttpError(400, 'invalid_access', '先把「谁可以找它」改成「群里的人都可以」')
+  await app.db.tx(async (tx) => {
+    if (await tx.run('UPDATE agents SET allow_direct = $2 WHERE id = $1 AND allow_direct <> $2 AND revoked_at IS NULL', [agentId, allow])) await announce(app, tx, ownerId, agentId)
   })
 }
 
@@ -119,7 +128,13 @@ async function dropGuests(tx: Tx, agentId: string) {
 }
 
 async function storeAccess(app: App, tx: Tx, ownerId: string, agentId: string, access: Access) {
-  if (!(await tx.run('UPDATE agents SET access = $2 WHERE id = $1 AND access IS DISTINCT FROM $2 AND revoked_at IS NULL', [agentId, access]))) return
+  // 单聊里没有主人，没法先问他，所以不再是谁都能找时，单聊也一起关掉
+  if (!(await tx.run("UPDATE agents SET access = $2, allow_direct = allow_direct AND $2 = 'all' WHERE id = $1 AND access IS DISTINCT FROM $2 AND revoked_at IS NULL", [agentId, access]))) return
+  await announce(app, tx, ownerId, agentId)
+}
+
+/** 设置变了，告诉主人和跟它在同一个会话里的人 */
+async function announce(app: App, tx: Tx, ownerId: string, agentId: string) {
   const joined = await tx.query('SELECT conversation_id AS id FROM members WHERE member_id = $1 ORDER BY conversation_id', [agentId])
   for (const c of joined) await broadcastMember(app, tx, c.id, agentId)
   tx.after(() => app.live.push([ownerId], { type: 'agents_changed' }))

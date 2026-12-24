@@ -68,7 +68,7 @@ node deploy/aliyun.mjs ios 0.2.0 5 https://testflight.apple.com/join/xxxxxxxx
 node apps/server/test/stage.ts
 ```
 
-它会接入九个假 Bot（DSH 一直离线）、建三个群，各聊过几句。在手机上用 `demo@example.com` 登录，在「新版会员页」里说「@Claude Code 照设计稿改好，测完上线」，在「客户续约」里说「@Duet 帮我回客户，发之前给我看」，或者私聊 Dots 说「订周三去杭州见客户的高铁票」；拉个群问「会员页主推年付还是月付？」，Muse、Grok Bot、Dots 会各答一份；对任意 Bot 说「部署」「跑一下测试」也行；「几家一起答」的示例问题也有现成答案。在这个终端里敲回车，会让 Muse 和 Dots 同时开工。README 里的动图就是这样录的。
+它会接入九个假 Bot（DeepSeek Harness 一直离线）、建三个群，各聊过几句。在手机上用 `demo@example.com` 登录，在「新版会员页」里说「@Claude Code 照设计稿改好，测完上线」，在「客户续约」里说「@Duet 帮我回客户，发之前给我看」，或者私聊 Dots 说「订周三去杭州见客户的高铁票」；拉个群问「会员页主推年付还是月付？」，Muse、Grok Bot、Dots 会各答一份；对任意 Bot 说「部署」「跑一下测试」也行；「几家一起答」的示例问题也有现成答案。在这个终端里敲回车，会让 Muse 和 Dots 同时开工。README 里的动图就是这样录的。
 
 ## 接入新 Bot
 

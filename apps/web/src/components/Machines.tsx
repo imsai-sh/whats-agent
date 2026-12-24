@@ -69,7 +69,7 @@ export function AddMachine({ client, onClose }: { client: ChatClient; onClose: (
       <pre className="prompt">{command || ' '}</pre>
       {localOnly && <p className="hint small warn">现在用的是本机地址，别的机器访问不到，连不上来。</p>}
       {error && <div className="form-error" role="alert">{error}</div>}
-      <p className="hint small">命令 30 分钟内有效，只能用一次。装好后开机自动运行，不用开放端口。能找到 Claude Code、Codex、Antigravity、DSH、OpenClaw 和 Hermes。</p>
+      <p className="hint small">命令 30 分钟内有效，只能用一次。装好后开机自动运行，不用开放端口。能找到 Claude Code、Codex、Antigravity、DeepSeek Harness、OpenClaw 和 Hermes。</p>
       <div className="modal-actions">
         <span className="waiting-machine"><span className="spinner tiny" />等它连上来…</span>
         <button className="btn" disabled={!command} onClick={() => void copy(command)}>{copied ? '已复制 ✓' : '复制命令'}</button>

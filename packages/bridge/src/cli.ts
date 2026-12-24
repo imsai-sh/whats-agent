@@ -177,7 +177,7 @@ async function followShellEnv() {
 }
 
 /**
- * 云厂商预装的 Agent 常把数据放在别处，位置只写在它自己的系统服务里（阿里云的 DSH 镜像就是），
+ * 云厂商预装的 Agent 常把数据放在别处，位置只写在它自己的系统服务里（阿里云的 DeepSeek Harness 镜像就是），
  * 不带上就找不到它的登录信息。从同一个用户正在运行的进程里认出来，只取上面这几个变量。
  */
 async function findHomes() {

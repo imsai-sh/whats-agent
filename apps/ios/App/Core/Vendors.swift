@@ -42,7 +42,7 @@ struct Vendor: Identifiable, Hashable {
         Vendor(id: "claude", label: "Claude Code", color: Color(light: 0xC2572F, dark: 0xE8835F), setup: .desktop, tagline: "跑在你的电脑上"),
         Vendor(id: "codex", label: "Codex", color: Color(light: 0x5B59DE, dark: 0x7C7BFF), setup: .desktop, tagline: "跑在你的电脑上"),
         Vendor(id: "antigravity", label: "Antigravity", color: Color(light: 0x2F6FE0, dark: 0x5B9BFF), setup: .desktop, tagline: "跑在你的电脑上"),
-        Vendor(id: "dsh", label: "DSH", color: Color(light: 0x3D5BDF, dark: 0x5D7BFF), setup: .desktop, tagline: "跑在你的电脑上"),
+        Vendor(id: "dsh", label: "DeepSeek Harness", color: Color(light: 0x3D5BDF, dark: 0x5D7BFF), setup: .desktop, tagline: "跑在你的电脑上"),
         Vendor(id: "workbuddy", label: "WorkBuddy", color: Color(light: 0x1E8F5E, dark: 0x3FCF8E), setup: .desktop, tagline: "跑在你的电脑上"),
         Vendor(id: "openclaw", label: "OpenClaw", color: Color(light: 0xD13C35, dark: 0xFF6A63), setup: .gateway),
         Vendor(id: "hermes", label: "Hermes", color: Color(light: 0x4A5468, dark: 0xC5CEDC), setup: .gateway),

@@ -192,13 +192,15 @@ export interface Member {
   seat?: boolean
   /** Agent：主人之外的人能不能找它 */
   access?: Access
+  /** Agent：主人之外的人能不能和它单聊 */
+  allowDirect?: boolean
 }
 
 /**
  * 主人之外的人（和他们的 Agent）找它时怎么办：
  * - owner：不送给它
  * - ask：先请主人点头
- * - all：直接送给它。跑在电脑上的只能陪聊，碰不到文件和命令
+ * - all：直接送给它。跑在电脑上的只陪聊，要动手的一律不批
  */
 export type Access = 'owner' | 'ask' | 'all'
 
@@ -281,6 +283,8 @@ export interface AgentInfo {
   ownerName?: string
   online?: boolean
   access?: Access
+  /** 主人之外的人能不能和它单聊。access 是 all 时才能打开 */
+  allowDirect?: boolean
   wakeConfigured?: boolean
   /** 主人打开了它的兜底唤醒（只在主人自己的 Agent 列表里返回） */
   fallback?: boolean
@@ -324,7 +328,7 @@ export const VENDORS = {
   claude: { label: 'Claude Code', wake: 'none', link: 'bridge' },
   codex: { label: 'Codex', wake: 'none', link: 'bridge' },
   antigravity: { label: 'Antigravity', wake: 'none', link: 'bridge' },
-  dsh: { label: 'DSH', wake: 'none', link: 'bridge' },
+  dsh: { label: 'DeepSeek Harness', wake: 'none', link: 'bridge' },
   workbuddy: { label: 'WorkBuddy', wake: 'none', link: 'bridge' },
   grok: { label: 'Grok Bot', wake: 'webhook', link: 'mcp' },
   openclaw: { label: 'OpenClaw', wake: 'none', link: 'gateway' },
@@ -352,10 +356,7 @@ export const isGateway = (vendor?: string) => linkOf(vendor) === 'gateway' || li
 /** 跑在主人电脑上、能动文件和命令的 Agent */
 export const isBridge = (vendor?: string): vendor is BridgeVendor => linkOf(vendor) === 'bridge'
 
-/** 能彻底关掉工具、只陪聊的。关不掉的不能让别人直接找，否则别人一句话就能让它去读主人的文件 */
-const CHAT_ONLY: readonly string[] = ['claude'] satisfies BridgeVendor[]
-
-export const accessOptions = (vendor?: string): Access[] => (isBridge(vendor) && !CHAT_ONLY.includes(vendor) ? ['owner', 'ask'] : ['owner', 'ask', 'all'])
+export const ACCESS: readonly Access[] = ['owner', 'ask', 'all']
 
 /** 没设置过时：能动电脑的只听主人的，其他的谁都能找 */
 export const defaultAccess = (vendor?: string): Access => (isBridge(vendor) ? 'owner' : 'all')

@@ -92,13 +92,13 @@ it('刚被挡住的那条，改了设置马上补问；不相干的消息不受�
   expect(texts(await s.got())).toEqual(['@Claude 帮忙'])
 })
 
-it('关不掉工具的，不让别人直接找；云端的默认谁都能找，也能关上', async () => {
+it('本机的默认只听主人的；云端的默认谁都能找，也能关上', async () => {
   const s = await setup('dsh')
-  await rejects(s.set('all'), /invalid_access/)
+  expect(await s.access()).toBe('owner')
   await rejects(s.set('随便'), /invalid_access/)
   await s.set('ask')
   await s.bob.send(s.group, '@Claude 在吗', [s.claude.id])
-  expect((await s.asks())[0]!.options.map((o) => o.id)).toEqual(['once', 'deny'])
+  expect((await s.asks())[0]!.options.map((o) => o.id)).toEqual(['once', 'always', 'deny'])
 
   const to = (m: { deliveries?: { agentId: string }[] }) => (m.deliveries ?? []).map((d) => d.agentId)
   expect(to(await s.alice.send(s.group, '大家好'))).toContain(s.other.id)
@@ -197,7 +197,7 @@ it('接入时就能选；重名时带上电脑名', async () => {
   expect(await pair('Mac mini')).toBe('Claude Code · Mac mini 2')
   expect(await pair()).toBe('Claude Code 2')
   expect((await alice.get('/agents')).agents.map((a: { access: string }) => a.access)).toEqual(['ask', 'owner', 'owner', 'owner'])
-  await rejects(alice.post('/pairings', { vendor: 'codex', name: 'x', access: 'all' }), /invalid_access/)
+  await rejects(alice.post('/pairings', { vendor: 'codex', name: 'x', access: '随便' }), /invalid_access/)
 })
 
 it('连过来时报机器名：主人看得到，变了会更新，群里其他人看不到', async () => {
@@ -223,3 +223,46 @@ it('连过来时报机器名：主人看得到，变了会更新，群里其他�
   expect(JSON.stringify(await bob.get(`/users/${alice.id}/agents`))).not.toContain('web-01')
   expect(JSON.stringify((await bob.conversations()).find((c) => c.id === group))).not.toContain('web-01')
 })
+
+it('允许别人单聊：默认关着；打开后能聊，主人看不到；关掉后不再送到', async () => {
+  const s = await setup('codex')
+  const open = (who = s.bob) => who.post('/conversations', { kind: 'direct', members: [{ id: s.claude.id, kind: 'agent' }] })
+  const allow = (allowDirect: boolean, who = s.alice) => t.api(`/agents/${s.claude.id}`, { method: 'PATCH', token: who.token, json: { allowDirect } })
+  await rejects(open(), /direct_closed/)
+  await rejects(allow(true), /invalid_access/)
+  await s.set('all')
+  await rejects(open(), /direct_closed/)
+  await rejects(allow(true, s.bob), /404/)
+  await allow(true)
+  expect((await s.bob.get(`/users/${s.alice.id}/agents`)).agents[0].allowDirect).toBe(true)
+
+  const { conversation, pending } = await open()
+  expect(pending).toEqual([])
+  expect(conversation.members.find((m: { id: string }) => m.id === s.claude.id)).toMatchObject({ ownerName: 'Alice', allowDirect: true })
+  expect((await open()).conversation.id).toBe(conversation.id)
+  expect((await s.alice.conversations()).some((c) => c.id === conversation.id)).toBe(false)
+  await s.bob.send(conversation.id, '在吗')
+  const [got] = await s.got()
+  expect(got).toMatchObject({ text: '在吗', conversation_kind: 'direct', sender: { name: 'Bob', is_your_owner: false } })
+  await s.claude.say(conversation.id, '在的')
+  expect((await s.bob.messages(conversation.id)).flatMap((m) => (m.body ? [m.body.text] : []))).toEqual(['在吗', '在的'])
+
+  // 主人关掉：说的话留着，但不送给它
+  await allow(false)
+  const m = await s.bob.send(conversation.id, '还在吗')
+  expect(m.agentsNotNotified).toBe('owner_only')
+  expect(await s.got()).toEqual([])
+
+  // 改成先问我，单聊跟着关；再改回来也要重新打开
+  await allow(true)
+  await s.set('ask')
+  await s.set('all')
+  await rejects(open(), /direct_closed/)
+
+  // 和主人之间拉黑了，就不能再聊
+  await allow(true)
+  await s.alice.post('/blocks', { userId: s.bob.id })
+  await rejects(s.bob.send(conversation.id, '喂'), /blocked/)
+  await rejects(open(), /blocked/)
+})
+

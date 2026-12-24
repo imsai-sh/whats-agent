@@ -33,7 +33,7 @@ struct ConnectView: View {
                             MachineIcon(size: 40)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Linux 服务器").font(.headline)
-                                Text("Claude Code、Codex、DSH、OpenClaw 等").font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                                Text("Claude Code、Codex、DeepSeek Harness、OpenClaw 等").font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)

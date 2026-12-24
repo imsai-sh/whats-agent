@@ -35,7 +35,7 @@ export const antigravity = acp({
 
 export const dsh = acp({
   command: 'dsh',
-  product: 'DSH',
+  product: 'DeepSeek Harness',
   args: ['acp'],
   // 它只在要出沙箱时来问。这里写死，不受主人平时更宽松的设置影响
   env: { DSH_PERMISSION_MODE: 'workspace-write' },
@@ -44,7 +44,7 @@ export const dsh = acp({
 })
 
 /**
- * DSH 的每种界面各有一份配置，主人在网页版里加的模型线路、选的默认模型，ACP 看不到。
+ * DeepSeek Harness 的每种界面各有一份配置，主人在网页版里加的模型线路、选的默认模型，ACP 看不到。
  * 把这两类抄成一份补丁带上，其他的不带，也不改主人的配置。密钥不在里面，它自己另外存着。
  */
 async function dshModels(): Promise<string[]> {
