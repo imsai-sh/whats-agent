@@ -10,8 +10,9 @@ export interface WebEnv {
 
 type Html = ReturnType<typeof html>
 
-export function page(opts: { title: string; user?: UserRow | undefined }, content: Html): Html {
-  const { title, user } = opts
+/** bare：登录页用，不显示顶栏内容，正文居中。空的 header 要留着，桌面版靠它拖动窗口 */
+export function page(opts: { title: string; user?: UserRow | undefined; bare?: boolean }, content: Html): Html {
+  const { title, user, bare } = opts
   return html`<!doctype html>
     <html lang="zh-CN">
       <head>
@@ -21,19 +22,19 @@ export function page(opts: { title: string; user?: UserRow | undefined }, conten
         <link rel="icon" href="/icon.svg?v=4" type="image/svg+xml" />
         <style>${raw(CSS)}</style>
       </head>
-      <body>
-        <header>
-          <a class="logo" href="/">${LOGO_ICON}Agent IM</a>
-          ${user
-            ? html`<form method="post" action="/logout" class="row" style="flex:none;gap:14px;white-space:nowrap">
-                <a href="/app/">进入聊天</a>
-                <span title="@${user.username}">${user.display_name}</span>
-                <button class="ghost">退出</button>
-              </form>`
-            : html`<span class="row" style="flex:none;gap:18px;white-space:nowrap">
-                ${title === '登录' ? html`<a href="/">返回首页</a>` : html`<a class="btn small" href="/login">登录</a>`}
-              </span>`}
-        </header>
+      <body class="${bare ? 'bare' : ''}">
+        ${bare
+          ? html`<header></header>`
+          : html`<header>
+              <a class="logo" href="/">${LOGO_ICON}Agent IM</a>
+              ${user
+                ? html`<form method="post" action="/logout" class="row" style="flex:none;gap:14px;white-space:nowrap">
+                    <a href="/app/">进入聊天</a>
+                    <span title="@${user.username}">${user.display_name}</span>
+                    <button class="ghost">退出</button>
+                  </form>`
+                : html`<span class="row" style="flex:none;gap:18px;white-space:nowrap"><a class="btn small" href="/login">登录</a></span>`}
+            </header>`}
         <main>${content}</main>
         <footer><a href="/support">帮助与支持</a> · <a href="/terms">使用条款</a> · <a href="/privacy">隐私政策</a> · <a href="${REPO}" target="_blank" rel="noopener">开源代码</a></footer>
       </body>
@@ -70,20 +71,21 @@ header button.ghost{padding:5px 12px;border-radius:8px}
 main a:not(.btn){color:inherit;text-underline-offset:3px;text-decoration-color:var(--muted)}
 .login-card p{color:var(--muted)}.login-card p b{color:var(--fg)}
 .btn.small{padding:6px 17px;border-radius:99px;color:var(--on-ink)}
-.login-card{max-width:400px;margin:9vh auto;padding:30px}
+.bare{display:grid;align-content:center;min-height:100vh;padding:60px 0 12vh}.bare header{position:fixed;inset:0 0 auto}
+.bare main{width:100%;max-width:380px;margin:0 auto}.bare footer{padding:36px 20px 0}
+.login-card{margin:0;padding:30px}
 .login-card a{font-size:14px;color:var(--muted);text-decoration:none}.login-card a:hover{color:var(--fg)}
 .login-card input{font-size:16px}
 .login-card small{display:block;color:var(--muted);margin-top:20px;line-height:1.7}
 pre{white-space:pre-wrap;background:var(--sunken);padding:14px;border-radius:10px;font-size:14px}
 .provider{display:flex;align-items:center;justify-content:center;gap:10px;padding:11px;border-radius:10px;font-weight:500;transition:opacity .12s,background .12s}
-.login-card a.provider{font-size:15px}.login-card a.google{color:var(--fg);background:light-dark(#fff,#131314);box-shadow:inset 0 0 0 1px light-dark(#0000002e,#ffffff3d)}.google:hover{background:light-dark(#f4f4f6,#232326)}
-.login-card a.apple{color:var(--on-ink);background:var(--ink)}.apple:hover{opacity:.86}.provider+.provider{margin-top:10px}
+main a.provider{font-size:15px;text-decoration:none}main a.google{color:var(--fg);background:light-dark(#fff,#131314);box-shadow:inset 0 0 0 1px light-dark(#0000002e,#ffffff3d)}.google:hover{background:light-dark(#f4f4f6,#232326)}
+main a.apple{color:var(--on-ink);background:var(--ink)}.apple:hover{opacity:.86}.provider+.provider{margin-top:10px}
 .doc{padding:32px 40px}.doc h2{margin:28px 0 8px}.doc p,.doc ul{margin:0 0 10px}.doc ul{padding-left:20px}.doc li{margin:6px 0}
 footer{text-align:center;padding:0 20px 28px;font-size:13px}footer a{color:var(--muted);text-decoration:none}
 @media(max-width:710px){
  header{padding:0 14px}header .row{font-size:13px;gap:9px!important}
  main{margin:18px auto;padding:0 14px}.card{padding:20px;overflow-wrap:anywhere}
- .login-card{margin-top:32px}
  main .card{overflow-x:auto}main form.row{flex-wrap:wrap}main form.row input,main form.row select{flex:1 1 150px;min-width:0}
  main form.row button{white-space:nowrap}
 }
