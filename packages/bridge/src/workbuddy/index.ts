@@ -44,7 +44,8 @@ export function workbuddy(open: () => Remote = () => new Channel(), poll = POLL_
       try {
         id = (turn.sessionId && (await resume(call, turn.sessionId))) || (await create(call, turn.cwd))
         host.session(id)
-        const rules = [turn.instructions, TIP, `被拒绝时：${DENIED}`].join('\n')
+        // TIP 一直要带：它的命令没人把关，只能靠它自己来问
+        const rules = [turn.instructions, TIP, `被拒绝时：${DENIED}`].filter(Boolean).join('\n')
         const key = randomUUID()
         await call('sendPrompt', id, [{ type: 'text', text: `<规则>\n${rules}\n</规则>\n\n${turn.prompt}` }], { clientRequestId: key })
 

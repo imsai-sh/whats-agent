@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { listSessions, query, type CanUseTool, type HookCallback, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { isOwnCopy, isReadOnly } from './commands.ts'
-import { askChoice, DENIED, failure, firstLine, type Engine, type Host, type Turn } from './engine.ts'
+import { askChoice, DENIED, failure, firstLine, type Engine, type Host, type Sent, type Turn } from './engine.ts'
 import { childEnv, locate } from './exec.ts'
 import { inside, shown } from './paths.ts'
 
@@ -17,6 +17,7 @@ export const claude: Engine = {
   command: 'claude',
   run,
   chat,
+  operate,
   async folders() {
     return (await listSessions({ limit: 300 })).flatMap((s) => (s.cwd ? [{ dir: s.cwd, at: s.lastModified }] : []))
   },
@@ -40,7 +41,7 @@ async function run(turn: Turn, host: Host): Promise<string> {
         env: await childEnv(),
         abortController: abort,
         settingSources: ['user', 'project', 'local'],
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: turn.instructions },
+        systemPrompt: { type: 'preset', preset: 'claude_code', ...(turn.instructions ? { append: turn.instructions } : {}) },
         ...(SANDBOX ? { sandbox: { enabled: true, autoAllowBashIfSandboxed: true }, settingsDelivery: 'argv' as const } : {}),
         // 自己文件夹里改文件直接放行，其他操作由 canUseTool 来问主人
         permissionMode: 'acceptEdits',
@@ -105,21 +106,14 @@ async function chat(turn: Pick<Turn, 'prompt' | 'instructions' | 'signal'>): Pro
     const messages = query({
       prompt: turn.prompt,
       options: {
-        pathToClaudeCodeExecutable: await locate('claude', 'Claude Code'),
+        ...(await alone(own)),
         cwd,
-        env: { ...(await childEnv()), ...own.env, CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
         abortController: abort,
-        settingSources: [],
-        ...(own.apiKeyHelper ? { settings: { apiKeyHelper: own.apiKeyHelper }, settingsDelivery: 'argv' as const } : {}),
-        ...(own.model ? { model: own.model } : {}),
         systemPrompt: turn.instructions,
         tools: [],
-        mcpServers: {},
-        strictMcpConfig: true,
         // 上面已经没有工具了，这两道是防以后的版本多出新的
         canUseTool: async () => ({ behavior: 'deny', message: '这里不能用工具' }),
         hooks: { PreToolUse: [{ hooks: [async () => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' } })] }] },
-        persistSession: false,
       },
     })
     let text = ''
@@ -142,6 +136,71 @@ async function chat(turn: Pick<Turn, 'prompt' | 'instructions' | 'signal'>): Pro
   } finally {
     turn.signal.removeEventListener('abort', stop)
     await rm(cwd, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+const SENT = {
+  type: 'object',
+  properties: { sent: { type: 'boolean', description: '消息是否已经发出去' }, reason: { type: 'string', description: '没发出去的原因，一句话；发出去了就留空' } },
+  required: ['sent', 'reason'],
+}
+
+async function operate(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, browser: boolean, allow: (tool: string, input: Input) => Promise<true | string>): Promise<Sent> {
+  const abort = new AbortController()
+  const stop = () => abort.abort()
+  turn.signal.addEventListener('abort', stop, { once: true })
+  try {
+    const own = await account()
+    const messages = query({
+      prompt: turn.prompt,
+      options: {
+        ...(await alone(own)),
+        cwd: turn.cwd,
+        abortController: abort,
+        // 网页的操作工具是按需加载的，要靠 ToolSearch 找出来
+        tools: browser ? ['ToolSearch'] : ['Bash'],
+        ...(browser ? { extraArgs: { chrome: null } } : {}),
+        // 提示词是主人写的，怎么回答都有可能，所以结果单独要
+        outputFormat: { type: 'json_schema', schema: SENT },
+        canUseTool: async () => ({ behavior: 'deny', message: '这里不能用这个工具' }),
+        hooks: {
+          PreToolUse: [{
+            hooks: [async (h) => {
+              if (h.hook_event_name !== 'PreToolUse') return {}
+              const ok = ['ToolSearch', 'StructuredOutput'].includes(h.tool_name) || (await allow(h.tool_name, h.tool_input as Input))
+              return { hookSpecificOutput: { hookEventName: 'PreToolUse', ...(ok === true ? { permissionDecision: 'allow' } : { permissionDecision: 'deny', permissionDecisionReason: ok }) } }
+            }],
+          }],
+        },
+      },
+    })
+    for await (const m of messages) {
+      if (m.type !== 'result') continue
+      if (m.subtype !== 'success') throw new Error(m.errors.join('\n') || '没有完成')
+      if (m.is_error) throw new Error(m.result)
+      if (m.structured_output) return m.structured_output as Sent
+      throw new Error(m.result.trim().split('\n').at(-1) || '它没有说明结果')
+    }
+    throw new Error('它没有说明结果')
+  } catch (e) {
+    turn.signal.throwIfAborted()
+    throw e
+  } finally {
+    turn.signal.removeEventListener('abort', stop)
+  }
+}
+
+/** 只用主人的登录，他的配置、记忆、外部服务都不带，也不留记录 */
+async function alone(own: Awaited<ReturnType<typeof account>>) {
+  return {
+    pathToClaudeCodeExecutable: await locate('claude', 'Claude Code'),
+    env: { ...(await childEnv()), ...own.env, CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    settingSources: [],
+    ...(own.apiKeyHelper ? { settings: { apiKeyHelper: own.apiKeyHelper }, settingsDelivery: 'argv' as const } : {}),
+    ...(own.model ? { model: own.model } : {}),
+    mcpServers: {},
+    strictMcpConfig: true,
+    persistSession: false,
   }
 }
 

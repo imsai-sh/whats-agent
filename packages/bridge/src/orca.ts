@@ -23,28 +23,30 @@ const VERBS: Record<string, string[]> = {
   'press-key': [...COMMON, '--key'],
   hotkey: [...COMMON, '--key'],
 }
-export const ORCA_VERBS = Object.keys(VERBS)
 
-const SEND = /^(?:(?:cmdorctrl|cmd|command|meta|ctrl|control)\+)?(?:return|enter)$/i
+export const SEND = /^(?:(?:cmdorctrl|cmd|command|meta|ctrl|control)\+)?(?:return|enter)$/i
 /** 新建、搜索、切换对话要用的。退出、关窗口、删除不行 */
-const KEYS = /^(?:tab|escape|esc|(?:arrow)?(?:up|down|left|right)|page_?(?:up|down)|home|end|(?:cmdorctrl|cmd|command|meta)\+[nkfl])$/i
+export const KEYS = /^(?:tab|escape|esc|(?:arrow)?(?:up|down|left|right)|page_?(?:up|down)|home|end|(?:cmdorctrl|cmd|command|meta)\+[nkfl])$/i
 
-/** look：看或点；type：写入那句话；send：按回车 */
-export type OrcaAction = 'look' | 'type' | 'send'
+/** look：看或点；type：写入的文字；send：按回车 */
+export type Action = 'look' | 'send' | { type: string }
 
 /**
- * 这条命令在做什么，不允许的返回 undefined：只能对指定的 App，只能输入那句固定的话。
+ * 这条命令在做什么，不允许的返回 undefined：只能对指定的 App，不能删东西、退出。
+ * apps：那个 App 的 bundle id 和名字
  * 窗口里的文字可能是别人写的，不能让 Agent 被它带着去做别的
  */
-export function orcaAction(command: string, orcaPath: string, bundle: string, text: string): OrcaAction | undefined {
+export function orcaAction(command: string, orcaPath: string, apps: string[]): Action | undefined {
   let rest = command.trim()
   if (rest.startsWith(`"${orcaPath}"`)) rest = rest.slice(orcaPath.length + 2)
   else if (rest.startsWith(orcaPath)) rest = rest.slice(orcaPath.length)
+  else if (/^orca\s/.test(rest)) rest = rest.slice(4)
   else return
   if (rest.includes('\n') || /[\\$`;&|<>(){}*?!#~]/.test(rest.replace(/'[^']*'|"[^"\\$`]*"/g, ''))) return
   const args = rest.match(/'[^']*'|"[^"\\$`]*"|[^\s'"]+|\S/g)?.map((a) => (/^(['"]).*\1$/s.test(a) ? a.slice(1, -1) : a)) ?? []
   const [computer, verb = '', ...flags] = args
   if (computer !== 'computer') return
+  if (verb === '--help' || verb === 'list-apps') return flags.every((f) => f === '--json') ? 'look' : undefined
   if (flags.length === 1 && flags[0] === '--help') return Object.hasOwn(VERBS, verb) ? 'look' : undefined
   const allowed = Object.hasOwn(VERBS, verb) ? VERBS[verb]! : []
   const given = new Map<string, string>()
@@ -53,13 +55,14 @@ export function orcaAction(command: string, orcaPath: string, bundle: string, te
     if (!allowed.includes(name) || given.has(name)) return
     given.set(name, ALONE.includes(name) ? '' : (flags[++i] ?? ''))
   }
-  if (given.get('--app') !== bundle) return
+  if (!apps.includes(given.get('--app') ?? '')) return
+  const type = (text = '') => (text.trim() ? { type: text } : undefined)
   switch (verb) {
     case 'set-value':
-      return given.get('--value') === text ? 'type' : undefined
+      return type(given.get('--value'))
     case 'type-text':
     case 'paste-text':
-      return given.get('--text') === text ? 'type' : undefined
+      return type(given.get('--text'))
     case 'press-key':
     case 'hotkey': {
       const key = given.get('--key') ?? ''

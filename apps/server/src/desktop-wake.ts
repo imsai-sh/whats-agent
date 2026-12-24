@@ -1,4 +1,4 @@
-import { canCall, DESKTOP_APPS, randomId, WAKERS, type DesktopChannel, type Waker } from '@agent-im/protocol'
+import { canCall, DESKTOP_APPS, randomId, WAKE_PROMPT_MAX, WAKERS, wokenByDesktop, type DesktopChannel, type Waker } from '@agent-im/protocol'
 import { HttpError, MINUTE, now, type App } from './app.ts'
 import { getAgent, hasFallback, type AgentRow, type Tx } from './db.ts'
 import { sha256 } from './hash.ts'
@@ -6,7 +6,7 @@ import { addStep, inboxKey, PENDING } from './inbox.ts'
 import { scheduleWake, WAKE_KEY, wakeLog } from './wake.ts'
 
 /**
- * 没有唤醒入口（豆包），或自己的入口叫不来时的兜底：主人电脑上的桌面版领取任务，让一个本机 Agent 操作它的 App，发一句固定的话。
+ * 没有唤醒入口（豆包），或自己的入口叫不来时的兜底：主人电脑上的桌面版领取任务，让一个本机 Agent 操作它的 App，照主人的提示词叫它一声。
  * 可选，默认全关：每个账号一条通道，主人选好由谁去叫，再逐个打开要叫的 Agent。
  * 桌面版说"发出去了"不算数，它真的来取消息才算成功。任务里不含消息内容。
  */
@@ -89,6 +89,15 @@ export async function setFallback(app: App, agent: AgentRow, on: boolean) {
     if (!on) await tx.run('DELETE FROM desktop_wakes WHERE agent_id = $1', [agent.id])
     tx.after(() => app.live.push([agent.owner_id], { type: 'agents_changed' }))
   })
+}
+
+/** 去叫它的整段提示词。清空，或和默认的一样，就跟着默认的走 */
+export async function setWakePrompt(app: App, agent: AgentRow, value: unknown) {
+  if (!wokenByDesktop(agent.vendor)) throw new HttpError(400, 'bad_request', '这个 Bot 用不上兜底唤醒')
+  const prompt = typeof value === 'string' ? value.trim() : ''
+  if (prompt.length > WAKE_PROMPT_MAX) throw new HttpError(400, 'bad_request', `提示词最多 ${WAKE_PROMPT_MAX} 个字`)
+  await app.db.run('UPDATE agents SET wake_prompt = $2 WHERE id = $1', [agent.id, prompt && prompt !== DESKTOP_APPS[agent.vendor].prompt ? prompt : null])
+  app.live.push([agent.owner_id], { type: 'agents_changed' })
 }
 
 export async function clearChannel(app: App, userId: string) {
@@ -182,8 +191,8 @@ async function byToken(app: App, token: string): Promise<ChannelRow> {
 
 const touch = (app: App, userId: string) => app.db.run('UPDATE desktop_channels SET last_poll_at = $2 WHERE user_id = $1', [userId, now()])
 
-/** 长轮询：有任务马上返回，每个任务只领得到一次。vendor 告诉它要操作哪个 App */
-export async function nextDesktopWake(app: App, token: string, signal: AbortSignal): Promise<{ id?: string; vendor?: string }> {
+/** 长轮询：有任务马上返回，每个任务只领得到一次。vendor 告诉它要操作哪个 App，prompt 是主人改过的提示词 */
+export async function nextDesktopWake(app: App, token: string, signal: AbortSignal): Promise<{ id?: string; vendor?: string; prompt?: string }> {
   const channel = await byToken(app, token)
   const { user_id: userId } = channel
   const back = !(await isAwake(app, channel))
@@ -201,15 +210,15 @@ export async function nextDesktopWake(app: App, token: string, signal: AbortSign
     }
     for (const deadline = now() + POLL_SECONDS * 1000; !signal.aborted; ) {
       await byToken(app, token)
-      const claimed = await app.db.one<{ id: string; vendor: string }>(
+      const claimed = await app.db.one<{ id: string; vendor: string; wake_prompt: string | null }>(
         `UPDATE desktop_wakes w SET claimed_at = $2 FROM agents a
           WHERE a.id = w.agent_id AND w.claimed_at IS NULL
             AND w.agent_id = (SELECT w2.agent_id FROM desktop_wakes w2 JOIN agents a2 ON a2.id = w2.agent_id
                                WHERE a2.owner_id = $1 AND w2.claimed_at IS NULL ORDER BY w2.asked_at LIMIT 1)
-         RETURNING w.id, a.vendor`,
+         RETURNING w.id, a.vendor, a.wake_prompt`,
         [userId, now()],
       )
-      if (claimed) return claimed
+      if (claimed) return { id: claimed.id, vendor: claimed.vendor, ...(claimed.wake_prompt ? { prompt: claimed.wake_prompt } : {}) }
       if (now() >= deadline || app.live.stopped) break
       await listener.wait(deadline - now(), signal)
     }

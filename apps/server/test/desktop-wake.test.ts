@@ -1,3 +1,4 @@
+import { DESKTOP_APPS } from '@agent-im/protocol'
 import { expect, it } from 'vitest'
 import { until, useServer } from './harness.ts'
 
@@ -161,6 +162,25 @@ it('默认是关的：选好了由谁去叫，也不会去叫没打开的 Bot', 
   const job = pc('next')
   await alice.send(dm, '还在吗')
   expect((await job).id).toBeTruthy()
+})
+
+it('主人能改整段提示词：随任务派给电脑，只有自己看得到；清空或写回默认的就跟着默认走', async () => {
+  const { alice, bot, dm, pc } = await setup()
+  const write = (prompt: string, who = alice, id = bot.id) => who.post(`/agents/${id}/wake-prompt`, { prompt })
+  const mine = async () => (await alice.get('/agents')).agents.find((a: { id: string }) => a.id === bot.id)
+  await write('  打开 https://www.doubao.com，找「收消息」  ')
+  expect((await mine()).wakePrompt).toBe('打开 https://www.doubao.com，找「收消息」')
+  const job = pc('next')
+  await alice.send(dm, '在吗')
+  expect(await job).toEqual({ id: expect.any(String), vendor: 'doubao', prompt: '打开 https://www.doubao.com，找「收消息」' })
+  for (const back of ['', DESKTOP_APPS.doubao.prompt]) {
+    await write('别的')
+    await write(back)
+    expect(await mine()).not.toHaveProperty('wakePrompt')
+  }
+  await expect(write('字'.repeat(2001))).rejects.toMatchObject({ status: 400 })
+  await expect(write('x', await t.human('Eve'))).rejects.toMatchObject({ status: 404 })
+  await expect(write('x', alice, (await alice.bot('grok')).id)).rejects.toMatchObject({ status: 400 })
 })
 
 it('接入时打开的，接好就生效；叫不了的产品不理会', async () => {

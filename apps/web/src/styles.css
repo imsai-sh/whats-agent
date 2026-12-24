@@ -524,7 +524,14 @@ button.status:hover { color: var(--fg); }
 .wake-tag { display: inline-block; margin: 0 7px 0 0; padding: 0 6px; border-radius: 5px; font-size: 11px; line-height: 18px; color: var(--muted); background: var(--hover); vertical-align: 1px; }
 .access-field .wake-tag { margin: 0 0 0 7px; }
 .wake-bot { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
-.wake-bot + .wake-bot { border-top: .5px solid var(--line); }
+.wake-item + .wake-item { border-top: .5px solid var(--line); }
+.wake-prompt { margin: 0 0 12px 46px; padding: 9px 11px; border-radius: 10px; background: var(--field); transition: box-shadow .12s; }
+.wake-prompt:focus-within { box-shadow: inset 0 0 0 1px var(--muted); }
+.wake-prompt textarea { display: block; width: 100%; max-height: 320px; padding: 0; border: 0; outline: none; resize: none; background: none; font-size: 13px; line-height: 1.55; field-sizing: content; }
+.wake-prompt textarea::placeholder { color: var(--muted); }
+.wake-prompt-foot { display: flex; align-items: center; gap: 12px; min-height: 28px; margin-top: 4px; }
+.wake-prompt-foot .row-sub { flex: 1; min-width: 0; }
+.wake-prompt-foot .link { font-size: 12.5px; white-space: nowrap; }
 .wake-bot .link { font-size: 13px; white-space: nowrap; }
 .wake-bot .failed { color: var(--danger); }
 .wake-bots.off { opacity: .5; }
@@ -669,7 +676,7 @@ button.status:hover { color: var(--fg); }
   .composer-box { grid-template: 'chips chips chips' 'tools text send' / auto 1fr auto; align-items: end; gap: 4px; padding: 5px; border-radius: 20px; }
   .composer-note { display: none; }
   .composer textarea { max-height: 120px; padding: 4px 4px 4px; line-height: 22px; }
-  .composer textarea, .input, .input.small, .search input { font-size: 16px; }
+  .composer textarea, .wake-prompt textarea, .input, .input.small, .search input { font-size: 16px; }
   .drop-hint { inset: 6px 10px; }
   .mention-pop { left: 14px; bottom: 100%; }
   .popover.emoji { grid-template-columns: repeat(8, 38px); }

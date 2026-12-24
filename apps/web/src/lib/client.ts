@@ -458,6 +458,12 @@ export class ChatClient {
     await this.refresh()
   }
 
+  /** 兜底唤醒时怎么找到这个 Bot，传空的恢复默认 */
+  async setWakePrompt(agentId: string, prompt: string) {
+    await this.api.post(`/agents/${agentId}/wake-prompt`, { prompt })
+    await this.refresh()
+  }
+
   /** 填写 / 修改邮件唤醒类 Agent 的唤醒邮箱，没验证过就发验证码（也用来重发） */
   async setWakeEmail(agentId: string, email: string) {
     const r = await this.api.post<{ message?: string }>(`/agents/${agentId}/wake-email`, { email })
