@@ -41,8 +41,8 @@ const flip = (from: number, to: number | undefined, html: string, cls = '') => `
 
 // ---------- 消息 ----------
 
-const say = (who: Who, html: string, owner?: Person) =>
-  `<div class="say">${face(who)}<div class="main"><div class="who">${nameOf(who)}${isBot(who) ? `<em>${owner ? `${owner} 的` : 'Bot'}</em>` : ''}</div>${html}</div></div>`
+const say = (who: Who, html: string, owner?: Person, name = nameOf(who)) =>
+  `<div class="say">${face(who)}<div class="main"><div class="who">${name}${isBot(who) ? `<em>${owner ? `${owner} 的` : 'Bot'}</em>` : ''}</div>${html}</div></div>`
 const bubble = (text: string) => `<p class="bubble">${rich(text)}</p>`
 const talk = (list: [Who, string][], owners: Partial<Record<Who, Person>> = {}) => list.map(([who, text]) => say(who, bubble(text), owners[who])).join('\n')
 const mine = (text: string, status: string) => `<div class="mine"><p class="bubble">${rich(text)}</p>${status}</div>`
@@ -73,22 +73,30 @@ const iosTask = (bot: Vendor, title: string, list: Step[], status: string, live 
 
 // ---------- 开场：同一件事，电脑和手机各画一遍 ----------
 
-const { task, ask, next, answer, ending } = HERO
+const { task, ask, next, answer, ending, last } = HERO
+const titled = (who: Who) => nameOf(who) + (HERO.roles[who] ? `·${HERO.roles[who]}` : '')
+/** 群里的人说一句 */
+const line = ([who, text]: [Who, string]) => say(who, bubble(text), undefined, titled(who))
+const duration = (s: number) => (s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`)
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const clock = (format: (s: number) => string) => HERO.clock.map((s, i, all) => flip(AT.work + i, i < all.length - 1 ? AT.work + i + 1 : undefined, format(s))).join('')
+const ticks = (from: number, times: number[]) => (format: (s: number) => string) =>
+  times.map((s, i) => flip(from + i, i < times.length - 1 ? from + i + 1 : undefined, format(s))).join('')
+const clock = ticks(AT.work, HERO.clock)
+const nextClock = ticks(AT.next, next.clock)
 const taskSteps: Step[] = task.steps.map((label, i) => ({ label, from: AT.work + i, to: i < task.steps.length - 1 ? AT.work + i + 1 : undefined }))
-const nextSteps: Step[] = next.steps.map((label, i) => ({ label, from: AT.invite + i, to: i < next.steps.length - 1 ? AT.invite + i + 1 : undefined }))
+const nextSteps: Step[] = next.steps.map((label, i) => ({ label, from: AT.next + i, to: i < next.steps.length - 1 ? AT.next + i + 1 : undefined }))
 const waiting = (running: string, wait: string) => flip(AT.work, AT.ask, running) + flip(AT.ask, AT.allowed, wait, 'warn') + flip(AT.allowed, undefined, running)
 const chosen = '你选择了「允许」'
 
 function feed(parts: { sent: string; seen?: string; task: string; ask: string; trace: string; read?: string; next: string }): string {
   const { bot } = task
   return `<div class="feed">
-${HERO.before.map(([who, text]) => cue(0, undefined, say(who, bubble(text)))).join('\n')}
+${HERO.before.map((said) => cue(0, undefined, line(said))).join('\n')}
 ${cue(AT.sent, undefined, mine(HERO.order, parts.sent))}
 ${parts.seen ? cue(AT.sent, AT.work, parts.seen) : ''}
-${cue(AT.work, undefined, say(bot, `${cue(AT.work, AT.booked, parts.task)}${cue(AT.booked, undefined, `${bubble(answer)}<div class="trace">${parts.trace}</div>${parts.read ?? ''}`)}${cue(AT.ask, undefined, parts.ask)}`))}
-${cue(AT.invite, undefined, say(next.bot, `${cue(AT.invite, AT.done, parts.next)}${cue(AT.done, undefined, bubble(ending))}`))}
+${cue(AT.work, undefined, say(bot, `${cue(AT.work, AT.answered, parts.task)}${cue(AT.answered, undefined, `${bubble(answer)}<div class="trace">${parts.trace}</div>${parts.read ?? ''}`)}${cue(AT.ask, undefined, parts.ask)}`))}
+${cue(AT.next, undefined, say(next.bot, `${cue(AT.next, AT.done, parts.next)}${cue(AT.done, undefined, bubble(ending))}`))}
+${cue(AT.last, undefined, line(last))}
 </div>`
 }
 
@@ -98,19 +106,19 @@ function macWindow(): string {
   const working = (who: Vendor, title: string) => `${BOTS[who]}：[进行中] ${title}`
   const [lastWho, lastText] = HERO.before.at(-1)!
   const preview = [
-    flip(0, AT.sent, `${nameOf(lastWho)}：${lastText.replaceAll('**', '')}`),
+    flip(0, AT.sent, `${titled(lastWho)}：${lastText.replaceAll('**', '')}`),
     flip(AT.sent, AT.work, `我：${HERO.order}`),
     flip(AT.work, AT.ask, working(task.bot, task.title)),
     flip(AT.ask, AT.allowed, `<span class="warn">等你批准</span> ${ask.title}`),
-    flip(AT.allowed, AT.booked, working(task.bot, task.title)),
-    flip(AT.booked, AT.invite, `${BOTS[task.bot]}：${answer.split('\n')[0]!.replaceAll('**', '')}`),
-    flip(AT.invite, AT.done, working(next.bot, next.title)),
-    flip(AT.done, undefined, `${BOTS[next.bot]}：${ending.split('\n')[0]}`),
+    flip(AT.allowed, AT.answered, working(task.bot, task.title)),
+    flip(AT.answered, AT.next, `${BOTS[task.bot]}：${answer.split('\n')[0]!.replaceAll('**', '')}`),
+    flip(AT.next, AT.done, working(next.bot, next.title)),
+    flip(AT.done, AT.last, `${BOTS[next.bot]}：${ending.replaceAll('**', '')}`),
+    flip(AT.last, undefined, `${titled(last[0])}：${last[1]}`),
   ].join('')
   const others = HERO.others.map(([who, name, time, line, machine]) =>
     conv(Array.isArray(who) ? tiles(who) : `<span class="online">${face(who)}</span>`, name, time, `${machine ? `<span class="machine">${icon('machine')}${machine}</span>` : ''}${line}`))
   const read = (n: number) => `<div class="read">${icon('checks')}${n}/${n} 个 Bot 已收取${icon('right')}</div>`
-  const seconds = (s: number) => `${s} 秒`
   return `<div class="window mac">
   <aside>
     <div class="top"><span class="lights"><i></i><i></i><i></i></span>${icon('plus')}</div>
@@ -120,14 +128,14 @@ function macWindow(): string {
     <div class="account">${face(HERO.me)}<b>${HERO.me}</b>${icon('gear')}</div>
   </aside>
   <div class="panel">
-    <div class="chat-head"><b>${HERO.group}</b><span>${HERO.people.length + HERO.bots.length} 位成员 · ${HERO.bots.length} 个 Bot，${HERO.bots.length} 个在线</span><span class="live">${icon('room')}现场</span><span class="faces">${[...HERO.people, ...HERO.bots].map(face).join('')}</span>${icon('panel')}</div>
+    <div class="chat-head"><b>${HERO.group}</b><span>${HERO.people.length + HERO.bots.length} 位成员 · ${HERO.bots.length} 个 Bot，${HERO.bots.length} 个在线</span><span class="live">${icon('room')}现场</span><span class="faces">${[...HERO.people, ...HERO.bots].slice(0, 5).map(face).join('')}</span>${icon('panel')}</div>
     ${feed({
-      sent: cue(AT.sent, AT.booked, read(HERO.bots.length)),
-      task: macTask(task.title, taskSteps, `${waiting('进行中', '等待批准')} · ${clock(seconds)}`),
+      sent: cue(AT.sent, AT.answered, read(HERO.bots.length)),
+      task: macTask(task.title, taskSteps, `${waiting('进行中', '等待批准')} · ${clock(duration)}`),
       ask: `<div class="card ask" ${at(AT.ask, AT.allowed)}><div class="card-top">${flip(AT.ask, AT.allowed, icon('alert'), 'warn')}${flip(AT.allowed, undefined, icon('check'), 'ok')}<b>${ask.title}</b></div><code>${rich(ask.detail)}</code>${cue(AT.ask, AT.allowed, '<div class="acts"><span class="mini ink">允许</span><span class="mini">这次任务都允许</span><span class="mini no">拒绝</span></div>')}${cue(AT.allowed, undefined, `<div class="card-foot">${chosen}</div>`)}</div>`,
-      trace: `用了 ${seconds(HERO.took.seconds)} · ${HERO.took.steps} 步${icon('right')}`,
-      read: cue(AT.booked, AT.done, read(HERO.bots.length - 1)),
-      next: macTask(next.title, nextSteps, `进行中 · ${flip(AT.invite, AT.invite + 1, seconds(2))}${flip(AT.invite + 1, undefined, seconds(4))}`),
+      trace: `用了 ${duration(HERO.took.seconds)} · ${HERO.took.steps} 步${icon('right')}`,
+      read: cue(AT.answered, AT.done, read(HERO.bots.length - 1)),
+      next: macTask(next.title, nextSteps, `进行中 · ${nextClock(duration)}`),
     })}
     <div class="composer"><span>发消息给 ${HERO.group}</span><div>${icon('smile')}${icon('file')}${icon('at')}<small>不用 @，群里的 Bot 都会收到</small><i class="send">${icon('send')}</i></div></div>
   </div>
@@ -139,20 +147,20 @@ const STATUS = `<span class="signal"><svg viewBox="0 0 17 12"><path d="M0 8h3v4H
 function iosPhone(): string {
   const count = `${HERO.people.length + HERO.bots.length} 位成员 · ${HERO.bots.length}/${HERO.bots.length} 个 Bot 在线`
   const working = (from: number, to: number, bot: Vendor) => flip(from, to, `${BOTS[bot]} 正在干活`, `tint by-${bot}`)
-  const subtitle = flip(0, AT.work, count) + working(AT.work, AT.ask, task.bot) + flip(AT.ask, AT.allowed, '在等你决定', 'warn') + working(AT.allowed, AT.booked, task.bot)
-    + flip(AT.booked, AT.invite, count) + working(AT.invite, AT.done, next.bot) + flip(AT.done, undefined, count)
+  const subtitle = flip(0, AT.work, count) + working(AT.work, AT.ask, task.bot) + flip(AT.ask, AT.allowed, '在等你决定', 'warn') + working(AT.allowed, AT.answered, task.bot)
+    + flip(AT.answered, AT.next, count) + working(AT.next, AT.done, next.bot) + flip(AT.done, undefined, count)
   const delivery = HERO.bots.map((b) => `<span>${face(b)}${flip(AT.sent, AT.work, icon('clock'))}${flip(AT.work, undefined, b === task.bot ? `<i class="tick line">${icon('check')}</i>` : DONE)}</span>`).join('')
   return `<div class="phone ios">
   <div class="screen">
     <div class="status"><b>10:24</b><i></i>${STATUS}</div>
     <div class="phone-head"><span>${icon('back')}</span><div><b>${HERO.group}</b><small>${subtitle}</small></div><span class="more"><i></i><i></i><i></i></span></div>
     ${feed({
-      sent: cue(AT.sent, AT.booked, `<div class="delivery">${delivery}</div>`),
+      sent: cue(AT.sent, AT.answered, `<div class="delivery">${delivery}</div>`),
       seen: `<div class="seen">${HERO.bots.map(face).join('')}<span>收到了，在看</span></div>`,
       task: iosTask(task.bot, task.title, taskSteps, `${waiting('进行中', '等待批准')}<time>${clock(mmss)}</time>`, at(AT.ask, AT.allowed)),
       ask: `<div class="card ask" ${at(AT.ask, AT.allowed)}><div class="card-top">${flip(AT.ask, AT.allowed, HAND, 'warn')}${flip(AT.allowed, undefined, DONE, 'ok')}<b>${ask.title}</b></div><code>${rich(ask.detail)}</code>${cue(AT.ask, AT.allowed, `<div class="slide"><span ${at(AT.ask, AT.slide)}>滑动允许</span><i class="knob" ${at(AT.slide)}><i>››</i></i></div><div class="picks"><span>这次任务都允许</span><span class="no">拒绝</span></div>`)}${cue(AT.allowed, undefined, `<div class="chosen">${chosen}</div>`)}</div>`,
       trace: `${icon('right')}用了 ${mmss(HERO.took.seconds)} · ${HERO.took.steps} 步`,
-      next: iosTask(next.bot, next.title, nextSteps, `进行中<time>${flip(AT.invite, AT.invite + 1, mmss(2))}${flip(AT.invite + 1, undefined, mmss(4))}</time>`),
+      next: iosTask(next.bot, next.title, nextSteps, `进行中<time>${nextClock(mmss)}</time>`),
     })}
     <div class="phone-box"><span class="plus">${icon('plus')}</span><div class="typing"><span class="hint">说点什么，@ 可以点名</span><span class="typed" data-text="${HERO.order}"></span></div><i class="send">${icon('send')}</i></div>
   </div>
@@ -205,4 +213,4 @@ export function draw(html: string): string {
   })
 }
 
-if (SCENES.length !== AT.done + 1) throw new Error('story.ts 里的 SCENES 要和 AT 对得上')
+if (SCENES.length !== AT.last + 1) throw new Error('story.ts 里的 SCENES 要和 AT 对得上')

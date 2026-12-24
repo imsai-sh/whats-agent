@@ -10,7 +10,9 @@ export const BOTS: Record<Vendor, string> = {
 }
 
 /** 真人：头像上的字和底色 */
-export const PEOPLE = { 林小夏: ['林', '#5e8794'], 周野: ['周', '#9e7468'], 阿树: ['阿', '#5f8a7c'] } as const
+export const PEOPLE = {
+  林小夏: ['林', '#5e8794'], 周野: ['周', '#9e7468'], 阿树: ['阿', '#5f8a7c'], 许诺: ['许', '#83789e'], 老陈: ['老', '#9a8560'],
+} as const
 export type Person = keyof typeof PEOPLE
 /** 谁在说话：Bot 或真人 */
 export type Who = Vendor | Person
@@ -18,32 +20,36 @@ export type Who = Vendor | Person
 // ---------- 开场演示 ----------
 
 /** 第几幕发生什么 */
-export const AT = { typing: 1, sent: 2, work: 3, ask: 6, slide: 7, allowed: 8, booked: 9, invite: 10, done: 12 } as const
+export const AT = { typing: 1, sent: 2, work: 3, ask: 6, slide: 7, allowed: 8, answered: 9, next: 10, done: 12, last: 13 } as const
 /** 每一幕停多久（毫秒）。打字那一幕按打完字的时间算 */
-export const SCENES = [1500, 0, 1300, 1500, 1500, 1600, 2700, 900, 1400, 3200, 1500, 1700, 6500]
+export const SCENES = [2000, 0, 1300, 1500, 1500, 1600, 2700, 900, 1400, 3200, 1500, 1700, 2600, 6000]
 
 export const HERO = {
-  group: '爸妈三十周年',
+  group: '新版会员页',
   me: '阿树' as Person,
-  people: ['阿树', '林小夏'] as Person[],
-  bots: ['muse', 'duet', 'grok'] as Vendor[],
+  people: ['老陈', '林小夏', '周野', '许诺', '阿树'] as Person[],
+  /** 名字后面带上职位，一眼看出谁是谁 */
+  roles: { 老陈: '老板', 林小夏: '产品', 周野: '设计', 许诺: '测试' } as Partial<Record<Who, string>>,
+  bots: ['claude', 'codex', 'muse'] as Vendor[],
   before: [
-    ['林小夏', '周六是爸妈结婚三十周年，一起吃顿饭吧'],
-    ['grok', '周六下午有小雨，最好选 **地铁口附近** 的，爸妈少走点路。'],
+    ['林小夏', '老陈下午要看新版会员页，今天能上线吗？'],
+    ['周野', '设计稿定了，**价格卡片和按钮** 都换了。'],
+    ['许诺', '测试环境准备好了，改完随时能测。'],
   ] as [Who, string][],
-  order: '@Muse 订个安静的包间，订好跟大家说',
+  order: '@Claude Code 照设计稿改好，测完上线',
   /** 开工后每一幕走到第几秒 */
-  clock: [2, 4, 6, 9, 10, 11],
-  task: { bot: 'muse' as Vendor, title: '订周六的包间', steps: ['核对大家的时间', '找有包间的餐厅', '看最近的评价', '付定金'] },
-  ask: { title: '要付 200 元定金，可以吗？', detail: '周六 18:00 · 6 人包间\n定金 ¥200，提前一天可退' },
-  answer: '订好了：**周六 18:00，6 人包间**。\n- 最里面的一间，安静\n- 出地铁口走 3 分钟，不用爬楼\n@Duet 写张邀请，发给爸妈。',
-  took: { seconds: 12, steps: 5 },
-  next: { bot: 'duet' as Vendor, title: '给爸妈写邀请', steps: ['看看平时怎么称呼', '写初稿'] },
-  ending: '写好了，你们看看：\n**爸、妈，三十周年快乐！** 周六晚上六点，出地铁口有人接。这顿我们请。',
+  clock: [8, 74, 151, 206, 209, 212],
+  task: { bot: 'claude' as Vendor, title: '改好会员页并上线', steps: ['对照新设计稿', '改价格卡片和按钮', '跑完整测试', '发布上线'] },
+  ask: { title: '要发布到线上，可以吗？', detail: '会员页，改了 6 个文件\n42 项测试全部通过' },
+  answer: '上线了：**新版会员页**。\n- 价格卡片和按钮都照设计稿换好\n- 42 项测试全部通过\n@Muse 写份上线说明，发给老陈。',
+  took: { seconds: 215, steps: 5 },
+  next: { bot: 'muse' as Vendor, title: '写上线说明', steps: ['看这次改了什么', '写初稿'], clock: [3, 11] },
+  ending: '写好了：**新版会员页今天上线**。三档价格一眼能比，手机上少点两步就能付款。',
+  last: ['老陈', '不错，下午的会就演示这个。'] as [Who, string],
   /** 电脑左边的其他会话：谁、时间、最后一句、在哪台机器上 */
   others: [
-    [['阿树', '林小夏', 'duet', 'grok'], '搬家', '10:02', 'Dots：记下了，一有回信就告诉你们'],
-    [['阿树', '林小夏', 'claude', 'codex'], '周五上线', '9:48', '林小夏：登录页一弹键盘，按钮就…'],
+    [['林小夏', '周野', 'dots', 'grok'], '双十二活动', '10:02', 'Dots：素材整理好了，一共 12 张'],
+    [['许诺', '阿树', 'claude', 'codex'], '线上问题', '9:48', '许诺：登录页一弹键盘，按钮就…'],
     ['dots', 'Dots', '9:30', '下周的日程排好了，周三下午给你…'],
     ['grok', 'Grok Bot', '8:55', '今天有 3 条值得看的新闻'],
     ['claude', 'Claude Code', '8:10', '重构提交好了', '客厅的 Mac mini'],
@@ -76,7 +82,7 @@ export const FLEET: [Vendor, string, string, boolean?][] = [
 ]
 
 /** 手机、电脑、网页上同一条消息 */
-export const SAME: [Vendor, string] = ['muse', '包间订好了']
+export const SAME: [Vendor, string] = ['claude', '会员页上线了']
 
 export const FRIENDS: [Who, string][] = [
   ['林小夏', '活动页的文案我来。@Grok Bot 找三个参考。'],
