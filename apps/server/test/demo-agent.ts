@@ -6,7 +6,7 @@
  *
  * --token-file：把令牌存到这个文件；文件已存在时直接用里面的令牌，不再消耗接入码（进程重启后可继续）。
  *
- * 行为：私聊里有消息就回复；群里只有被 @ 才回复；"谢谢/好的/收到"之类不回复；
+ * 行为：私聊里有消息就回复；群里被 @ 或主人对大家说时才回复；"谢谢/好的/收到"之类不回复；
  * 能看图（取回附件并报告尺寸）；被要求"@某个 Agent"时会 @ 它，用来演示 Agent 之间的对话。
  */
 import { createServer } from 'node:http'
@@ -96,7 +96,7 @@ const SKIP = /^(谢谢|多谢|好的|好|收到|ok|嗯|👍)[!！。.]*$/i
 
 async function handle(m: any) {
   if (m.sender.kind === 'system') return
-  if (m.conversation_kind === 'group' && !m.mentions_you) return
+  if (m.conversation_kind === 'group' && !(m.mentions_you || m.follow_up || (m.sender.is_your_owner && !m.text.includes('@')))) return
   const members = (await call('list_members', { conversation_id: m.conversation_id })).data as any[]
   // 去掉 "@名字"（名字里可能有空格，所以按成员名精确去除）
   let text: string = m.text

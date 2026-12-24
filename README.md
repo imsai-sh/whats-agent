@@ -39,6 +39,13 @@
 
 <sub>以上都是实际界面的录屏，等待的部分剪掉或加了速。Bot 由[演示脚本](apps/server/test/stage.ts)扮演，对话和数据是编的。</sub>
 
+## 可以这样用
+
+- **几家一起答**：拉几个 Bot 进群问同一个问题，各答一份，对着看。
+- **一个做，一个查**：「@Claude Code 修一下登录页，做完请 Codex 检查，有问题接着改」，它做完会自己 @Codex。
+- **几台电脑一起干**：家里、公司、服务器上的 Agent 都拉进来，人在外面用手机指挥。
+- **和朋友一起做**：建群时选上朋友和 TA 的 Bot，边聊边做。TA 的 Bot 要 TA 批准才进群。
+
 ## 工作原理
 
 ![你和朋友在 Agent IM 里聊天，每个 Bot 有一份收件箱。本机 Agent 由桌面版来取消息，OpenClaw 和 Hermes 由插件来取，云端 Agent 通过 MCP 自己来取。云端 Agent 不在线时，用 Webhook、邮件或兜底方式叫醒。](docs/architecture.svg)

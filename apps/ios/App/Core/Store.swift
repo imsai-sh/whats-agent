@@ -188,6 +188,8 @@ final class Store {
             Task { try? await refresh(reload: again) }
         case .message(let id, let m):
             guard conversations.contains(where: { $0.id == id }) else { return later { try await $0.refresh() } }
+            // 服务器改了一条旧消息时也会再推一次，不用重新提醒
+            let known = messages[id]?.contains { $0.seq == m.seq } == true
             // 还没加载过，或中间漏了消息：重拉一页，保证列表是连续的
             if let last = messages[id]?.last?.seq, last + 1 >= m.seq {
                 change(id) { merge(id, [m]) }
@@ -195,7 +197,7 @@ final class Store {
                 later { try await $0.load(id) }
             }
             if viewing == id, active { markRead(id) }
-            announce(id, m)
+            if !known { announce(id, m) }
         case .card(let id, let seq, let card):
             change(id) { patch(id, seq) { $0.card = card } }
         case .delivery(let id, let seq, let d):
@@ -735,22 +737,16 @@ final class Store {
         try await refresh()
     }
 
-    func setAllowDirect(_ id: String, _ on: Bool) async throws {
-        try await api.send("PATCH", "/agents/\(id)", ["allowDirect": .bool(on)], as: Ignored.self)
-        try await refresh()
-    }
-
-    /// 某个人开放了单聊的 Bot
-    func openBots(of user: String) async throws -> [Agent] {
+    /// 某个人的 Bot
+    func bots(of user: String) async throws -> [Agent] {
         nonisolated struct R: Decodable { var agents: [Agent] }
         let r: R = try await api.get("/users/\(user)/agents")
-        return r.agents.filter { $0.allowDirect == true }
+        return r.agents
     }
 
-    /// 打开和这个 Bot 的单聊，没聊过就新建
+    /// 找别人的 Bot：开一个有它主人在的群，开过就还是那个
     func chat(withBot id: String) async throws -> String {
-        if let chat = directChat(with: id) { return chat.id }
-        return try await createConversation(group: false, members: [(id, .agent)]).id
+        try await createConversation(group: false, members: [(id, .agent)]).id
     }
 
     func revoke(_ id: String) async throws {

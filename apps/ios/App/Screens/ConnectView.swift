@@ -3,17 +3,9 @@ import SwiftUI
 /// 接入新 Bot。能在手机上完成的全程不离开手机；跑在电脑上的，引导去电脑上装桌面版，手机这边等着它上线
 struct ConnectView: View {
     @Environment(\.dismiss) private var dismiss
-    /// 从别处过来接：接好了回到那里，不去打招呼
-    var onDone: (() -> Void)?
-    @State private var path: [Vendor]
+    @State private var path: [Vendor] = []
     @State private var addingMachine = false
     @Namespace private var zoom
-
-    /// initial：直接开始接这一家
-    init(initial: Vendor? = nil, onDone: (() -> Void)? = nil) {
-        self.onDone = onDone
-        _path = State(initialValue: initial.map { [$0] } ?? [])
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -49,8 +41,8 @@ struct ConnectView: View {
             .background { Backdrop() }
             .navigationTitle("接入新 Bot").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
-            .navigationDestination(isPresented: $addingMachine) { AddMachineView(onDone: onDone) }
-            .navigationDestination(for: Vendor.self) { v in ConnectFlow(vendor: v, onDone: onDone).navigationTransition(.zoom(sourceID: v.id, in: zoom)) }
+            .navigationDestination(isPresented: $addingMachine) { AddMachineView() }
+            .navigationDestination(for: Vendor.self) { v in ConnectFlow(vendor: v).navigationTransition(.zoom(sourceID: v.id, in: zoom)) }
         }
     }
 
@@ -108,7 +100,6 @@ private struct ConnectFlow: View {
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     var vendor: Vendor
-    var onDone: (() -> Void)?
 
     @State private var access: Access?
     @State private var name = ""
@@ -152,8 +143,7 @@ private struct ConnectFlow: View {
                     case .waiting: waiting
                     case .verify: verify
                     case .done:
-                        PrimaryButton(title: onDone == nil ? "去打个招呼" : "接着建群", icon: onDone == nil ? "hand.wave.fill" : "arrow.right") {
-                            if let onDone { return onDone() }
+                        PrimaryButton(title: "去打个招呼", icon: "hand.wave.fill") {
                             if let chat = store.directChat(with: agentId ?? "") { router.openChat(chat.id) } else { router.sheet = nil }
                         }
                     }
@@ -290,7 +280,7 @@ private struct ConnectFlow: View {
         numbered(2, "用同一个账号登录") { note(myAccount) }
         numbered(3, "它会自动出现在消息列表里，点一下") { note("电脑上要先装好并登录\(vendor.inline)") }
         if vendor.id != "workbuddy" {
-            NavigationLink("它在 Linux 服务器上") { AddMachineView(onDone: onDone) }.font(.subheadline.weight(.medium)).padding(.top, 4)
+            NavigationLink("它在 Linux 服务器上") { AddMachineView() }.font(.subheadline.weight(.medium)).padding(.top, 4)
         }
         if pairing == nil {
             Button("不装它，用命令行接") { runner.run { pairing = try await store.createPairing(vendor.id, name: botName) } }

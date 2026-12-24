@@ -35,9 +35,8 @@ struct ChatsView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("新建", systemImage: "plus") {
-                        Button("拉个群做件事", systemImage: "person.3") { router.sheet = .start }
+                        Button("创建群聊", systemImage: "person.3") { router.sheet = .newChat }
                         Button("接入新 Bot", systemImage: "sparkles") { router.sheet = .connect }
-                        Button("发起聊天", systemImage: "bubble.left.and.bubble.right") { router.sheet = .newChat }
                         Button("添加朋友", systemImage: "person.badge.plus") { router.sheet = .addFriend }
                         Button("用邀请链接加入", systemImage: "link") { router.sheet = .join("") }
                     }
@@ -86,8 +85,6 @@ struct ConversationRow: View {
                     if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine {
                         // 预览再长也不能把它挤掉
                         MachineTag(name: machine).layoutPriority(1)
-                    } else if let bot = c.other(than: store.me.id), bot.owner(besides: store.me.id) != nil {
-                        BotTag(member: bot, me: store.me.id).layoutPriority(1)
                     }
                     preview(last)
                     Spacer(minLength: 0)
@@ -128,15 +125,15 @@ struct ConversationRow: View {
     }
 }
 
-/// 有了 Bot 但还没拉过群的人，不知道接下来能做什么
+/// 有了 Bot 但还没拉过群的人，告诉他可以建群
 private struct StartRow: View {
     @Environment(Router.self) private var router
     var body: some View {
-        Button { router.sheet = .start } label: {
+        Button { router.sheet = .newChat } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("拉个群，让它们一起做").font(.headline)
-                    Text("几家一起答、一个做一个查、和朋友一起做").font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text("创建群聊").font(.headline)
+                    Text("把 Bot 和朋友拉进一个群，说件事就能开始").font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
@@ -157,7 +154,6 @@ private struct Welcome: View {
             Text("还没有人在这儿").font(.title2.bold())
             Text("先接入一个 Bot。Grok Bot、Muse、Dots、Duet\n在手机上就能接好。").multilineTextAlignment(.center).foregroundStyle(Theme.secondary)
             PrimaryButton(title: "接入 Bot", icon: "sparkles") { router.sheet = .connect }.frame(width: 220)
-            Button("先看看能做什么") { router.sheet = .start }.font(.subheadline).foregroundStyle(Theme.link)
         }
     }
 }

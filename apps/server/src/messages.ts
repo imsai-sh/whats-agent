@@ -1,10 +1,10 @@
-import { isBridge, isFromOutsider, type Card, type DeliveryStep, type MemberKind, type MessageBody, type StoredMessage, type SystemEvent } from '@agent-im/protocol'
+import { isBridge, isFromOutsider, mentionedIn, type Card, type DeliveryStep, type MemberKind, type MessageBody, type StoredMessage, type SystemEvent } from '@agent-im/protocol'
 import { askGuest } from './access.ts'
 import { HttpError, now, type App } from './app.ts'
 import { getMembers, humansOf, json, type ConversationRow, type MemberRow, type Sql, type Tx } from './db.ts'
 import { FLOOR_DEPTH, followUpTarget, type Turn } from './floor.ts'
 import { MAX_MEETING_MESSAGES, MEETING_TTL } from './meetings.ts'
-import { inboxKey, toDelivery, type DeliveryRow } from './inbox.ts'
+import { INBOX_TTL, inboxKey, toDelivery, type DeliveryRow } from './inbox.ts'
 import { pushMessage } from './push.ts'
 import { checkNotBlocked } from './safety.ts'
 import { scheduleWake, WAKE_KEY } from './wake.ts'
@@ -68,9 +68,8 @@ export async function append(app: App, tx: Tx, input: NewMessage): Promise<Store
   }
 
   if (input.senderKind === 'human' && conv.kind === 'direct') {
-    const other = members.find((m) => m.id !== input.senderId)
-    const person = other?.kind === 'agent' ? other.ownerId : other?.id
-    if (person && person !== input.senderId) await checkNotBlocked(tx, input.senderId, person)
+    const other = members.find((m) => m.kind === 'human' && m.id !== input.senderId)
+    if (other) await checkNotBlocked(tx, input.senderId, other.id)
   }
 
   if (conv.kind === 'meeting' && !input.system) {
@@ -177,9 +176,9 @@ async function route(tx: Tx, conv: ConversationRow, members: MemberRow[], messag
 
   const sender = members.find((m) => m.id === message.senderId)
   const outside = (a: MemberRow) => isFromOutsider(message, sender, a)
-  /** 外人能不能直接找它 */
-  const open = (a: MemberRow) => a.access === 'all' && (conv.kind !== 'direct' || !!a.allowDirect)
-  let followUpTo: string | undefined
+  // 为了找某个 Bot 开的群（见 conversations.ts），没点名就是对它说的
+  const host = conv.kind === 'group' && conv.notify_mode === 'all' && message.senderKind === 'human' && !message.mentions.length && conv.direct_key?.split(':')
+  let followUpTo = host ? agents.find((a) => host.includes(a.id))?.id : undefined
   // 不用 @ 的群里，没点名就是对大家说的，不用猜
   if (conv.kind === 'group' && conv.notify_mode === 'mention' && message.senderKind === 'human' && !message.mentions.length) {
     const recent = await tx.query(
@@ -196,23 +195,23 @@ async function route(tx: Tx, conv: ConversationRow, members: MemberRow[], messag
   const called = (a: MemberRow) => message.senderKind === 'agent' && isBridge(a.vendor) && message.mentions.includes(a.id)
   // 主人点了名，没被点到的 Bridge 就不送：它收到就会动手，不像别的 Agent 可以只看着。外人的话更要点名才送
   const wants = (a: MemberRow) => {
-    if (outside(a) && !open(a)) return false
+    if (outside(a) && a.access !== 'all') return false
     if (!isBridge(a.vendor)) return addressed(a) || conv.notify_mode === 'all'
     return addressed(a) || (toEveryone && !outside(a))
   }
   // 要在群里请主人点头，主人不在就没法问
   const asksOwner = (a: MemberRow) => a.access === 'ask' && members.some((m) => m.id === a.ownerId)
   const wanted = agents.filter(wants)
-  const asking = agents.filter((a) => outside(a) && asksOwner(a) && message.mentions.includes(a.id))
+  const asking = agents.filter((a) => outside(a) && asksOwner(a) && (message.mentions.includes(a.id) || followUpTo === a.id))
   // Agent 叫本机 Agent：次数用完就不再送，消息照发，等人说话
   const bridges = members.filter((m) => isBridge(m.vendor)).map((m) => m.id)
   const callLimit = [...wanted, ...asking].some(called) && (await callsSoFar(tx, conv.id, bridges)) >= maxCalls ? maxCalls : undefined
   const stopped = (a: MemberRow) => reachedLimit || (!!callLimit && called(a))
   const targets = wanted.filter((a) => !stopped(a))
   const asks = asking.filter((a) => !stopped(a))
-  const routed = { targets, asks, ...(callLimit ? { callLimit } : {}) }
-  if (targets.length || asks.length) return { ...routed, ...(followUpTo ? { followUpTo } : {}) }
-  const blocked = agents.some((a) => outside(a) && (addressed(a) || toEveryone) && !open(a) && !asksOwner(a))
+  const routed = { targets, asks, ...(callLimit ? { callLimit } : {}), ...(followUpTo ? { followUpTo } : {}) }
+  if (targets.length || asks.length) return routed
+  const blocked = agents.some((a) => outside(a) && (addressed(a) || toEveryone) && a.access !== 'all' && !asksOwner(a))
   const agentsNotNotified = wanted.length || asking.length ? 'bot_limit' : blocked ? 'owner_only' : 'no_mention'
   return { ...routed, agentsNotNotified } as const
 }
@@ -267,6 +266,34 @@ export async function notifyAgent(app: App, tx: Tx, conversationId: string, seq:
     tx.after(() => app.live.fire(inboxKey(agentId)))
   } else return
   tx.after(() => app.live.push(humansOf(members), { type: 'delivery', conversationId, seq, delivery: delivery! }))
+}
+
+/**
+ * 主人批准之前，请它来的人已经把话说了：进群后补给它，不用再说一遍。
+ * 为了找它开的群，补最新的一句，再早的它能从聊天记录里看到；一起建的群，补开头那句。中途拉进来的不补，那些话不是对它说的。
+ */
+export async function catchUp(app: App, tx: Tx, conversationId: string, agentId: string, requesterId: string, since: number) {
+  const conv = (await tx.one<ConversationRow>('SELECT * FROM conversations WHERE id = $1 FOR UPDATE', [conversationId]))!
+  const own = !!conv.direct_key?.split(':').includes(agentId)
+  const line = await tx.one<{ seq: number; sender_id: string; created_at: number }>(
+    `SELECT seq, sender_id, created_at FROM messages WHERE conversation_id = $1 AND sender_kind = 'human' AND body IS NOT NULL
+      AND (NOT $2 OR (sender_id = $3 AND mentions = '{}')) ORDER BY CASE WHEN $2 THEN -seq ELSE seq END LIMIT 1`,
+    [conversationId, own, requesterId],
+  )
+  if (!line || line.sender_id !== requesterId || line.created_at < Math.max(since, now() - INBOX_TTL)) return
+  const members = await getMembers(tx, conversationId)
+  const me = members.find((m) => m.id === agentId)
+  const [message] = await getMany(tx, [{ conversationId, seq: line.seq }])
+  if (!me || !message?.body) return
+  // 那时它还不在群里，@ 了也没算上，所以看正文。点的是别人，或者群里要 @ 才收，就不是对它说的
+  const named = mentionedIn(message.body.text, members)
+  if (!own && !named.includes(agentId) && (named.length || conv.notify_mode === 'mention')) return
+  // 算作点了它的名：只听主人的会照常提示没收到，主人可以在那条消息下面放行
+  message.mentions = [...message.mentions, agentId]
+  await tx.run('UPDATE messages SET mentions = $3 WHERE conversation_id = $1 AND seq = $2', [conversationId, line.seq, message.mentions])
+  if (me.access === 'all') await notifyAgent(app, tx, conversationId, line.seq, agentId)
+  else if (me.access === 'ask' && members.some((m) => m.id === me.ownerId)) await askGuest(app, tx, members, me, message)
+  else tx.after(() => app.live.push(humansOf(members), { type: 'message', conversationId, message }))
 }
 
 /** 对方看着在线，但那条连接可能已经断了我们还不知道：过一会儿还没取走，照样唤醒 */

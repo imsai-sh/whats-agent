@@ -57,11 +57,11 @@ export function OwnerOnlyNote({ client, m, conv }: { client: ChatClient; m: Stor
     && isFromOutsider(m, sender ?? { id: m.senderId }, x) && !m.deliveries?.some((d) => d.agentId === x.id))
   if (!deaf.length) return null
   // 没点名时说不清是在找谁，只在点了名时让主人放行
-  const mine = toEveryone ? [] : deaf.filter((x) => x.ownerId === client.me.id)
+  const mine = deaf.filter((x) => x.ownerId === client.me.id && (!toEveryone || m.followUpTo === x.id))
   const others = deaf.filter((x) => !mine.includes(x))
   return (
     <>
-      {others.length > 0 && <div className="status">{others.map((x) => x.name).join('、')} {conv.kind === 'direct' ? '的主人关掉了单聊，它' : '只听主人的，'}没有收到这条</div>}
+      {others.length > 0 && <div className="status">{others.map((x) => x.name).join('、')} 只听主人的，没有收到这条</div>}
       {mine.map((x) => (
         <div key={x.id} className="status">
           {x.name} 只听你的，没有收到这条

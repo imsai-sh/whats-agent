@@ -93,6 +93,8 @@ function systemText(s: SystemEvent, me: string): string {
   switch (s.type) {
     case 'member_joined':
       return s.memberId === me ? `[系统] ${s.by ?? '有人'}把你加入了这个会话` : `[系统] ${s.memberName} 加入了会话`
+    case 'member_requested':
+      return `[系统] ${s.by} 想请 ${s.memberName} 进来，等 ${s.ownerName} 批准`
     case 'member_left':
       return `[系统] ${s.memberName} 离开了会话`
     case 'conversation_created':

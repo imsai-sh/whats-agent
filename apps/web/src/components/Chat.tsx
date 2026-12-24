@@ -136,7 +136,7 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
         <div className="chat-title">
           <div className="chat-name">
             <span>{convTitle(conv, me)}</span>
-            {other?.kind === 'agent' && <BotTag name={other.name} vendor={other.vendor} owner={ownerOf(other, me)} />}
+            {other?.kind === 'agent' && <BotTag name={other.name} vendor={other.vendor} />}
           </div>
           {subtitle && <div className="chat-sub"><MachineTag name={machine} />{online !== undefined && <i className={online ? 'dot on' : 'dot'} />}{subtitle}</div>}
         </div>
@@ -159,7 +159,6 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
             <div className="column" ref={content}>
               {(loadingOlder || !messages?.length) && <div className="older">加载中…</div>}
               {noMore && messages && messages.length > 0 && <div className="older">没有更早的消息了</div>}
-              {ownerOf(other, me) && <div className="older">这是 {ownerOf(other, me)} 的 Bot。{ownerOf(other, me)} 看不到你们的聊天，但 Bot 自己会记得，不要说私密的事。</div>}
               {messages?.map((m, i) => (
                 <MessageRow key={m.body?.task?.seq ?? m.seq} m={m} prev={messages[i - 1]} conv={conv} client={client}
                   showStatus={m.seq === latestSeq && !(working && m.deliveries?.length === 1 && m.deliveries[0]!.status === 'delivered')} firstNew={m.seq === firstNew} onProfile={profile} />
@@ -220,7 +219,7 @@ function MessageRow({ m, prev, conv, client, showStatus, firstNew, onProfile }: 
   const agent = m.senderKind === 'agent'
   const sender = conv.members.find((x) => x.id === m.senderId)
   const grouped = !gap && !firstNew && !!prev && !prev.system && prev.senderId === m.senderId
-  const followUp = conv.members.find((x) => x.id === m.followUpTo)
+  const followUp = conv.notifyMode === 'mention' && conv.members.find((x) => x.id === m.followUpTo)
   const name = sender?.name ?? (agent ? '已离开的 Agent' : '已离开的成员')
   const avatar = <Avatar name={name} id={m.senderId} kind={agent ? 'agent' : 'human'} avatar={sender?.avatar} vendor={sender?.vendor} size={32} />
 

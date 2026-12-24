@@ -6,7 +6,7 @@ import { getMembers, json, type ConversationRow, type UserRow } from './db.ts'
 import { sha256 } from './hash.ts'
 
 /**
- * 删除账号，马上生效，不能恢复。私聊整个删掉；群留给其他人，他和他的 Agent 在里面发过的内容抹掉。
+ * 删除账号，马上生效，不能恢复。私聊和找 Bot 开的群整个删掉；其他群留给其他人，他和他的 Agent 在里面发过的内容抹掉。
  * appleCode：用苹果账号登录的人，App 会重新拿一个授权码，用来撤销苹果那边的授权
  */
 export async function deleteAccount(app: App, user: UserRow, appleCode?: string) {
@@ -27,7 +27,7 @@ export async function deleteAccount(app: App, user: UserRow, appleCode?: string)
     for (const c of convs) {
       const members = await getMembers(tx, c.id)
       const heir = members.find((m) => m.kind === 'human' && m.id !== user.id)
-      if (c.kind === 'direct' || !heir) {
+      if (c.direct_key || !heir) {
         await destroyConversation(app, tx, c.id)
         continue
       }
@@ -38,6 +38,7 @@ export async function deleteAccount(app: App, user: UserRow, appleCode?: string)
 
     await tx.run('UPDATE messages SET body = $2, card = NULL WHERE sender_id = ANY($1) AND system IS NULL', [ids, json({ text: '（这个账号已删除，内容不再显示）' })])
     await tx.run(`UPDATE messages SET system = jsonb_set(system, '{memberName}', '"已删除的账号"') WHERE system->>'memberId' = ANY($1)`, [ids])
+    await tx.run(`UPDATE messages SET system = jsonb_set(system, '{ownerName}', '"已删除的账号"') WHERE system->>'memberId' = ANY($1) AND system->>'type' = 'member_requested'`, [ids])
     await tx.run(`UPDATE messages SET system = jsonb_set(system, '{by}', '"已删除的账号"') WHERE conversation_id = ANY($1) AND system->>'by' = $2`, [convs.map((c) => c.id), user.display_name])
     await tx.run('DELETE FROM attachments WHERE uploader = ANY($1)', [ids])
     await tx.run('DELETE FROM join_requests WHERE requested_by = $1', [user.id])

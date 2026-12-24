@@ -14,8 +14,6 @@ struct AddMachineView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(Router.self) private var router
-    /// 从别处过来接：接好了回到那里
-    var onDone: (() -> Void)?
     @State private var before: Set<String>?
     @State private var install: Store.Install?
     @State private var copied = 0
@@ -34,7 +32,7 @@ struct AddMachineView: View {
                 }
                 if let added {
                     MachineAgents(machine: added)
-                    PrimaryButton(title: "完成") { if let onDone { onDone() } else { router.sheet = nil } }
+                    PrimaryButton(title: "完成") { router.sheet = nil }
                 } else {
                     waiting
                 }

@@ -42,9 +42,9 @@ extension Conversation {
         members.filter { isClosed($0) && $0.isOutsider(member(me)) }
     }
 
-    /// 外人找不到它：只听主人的、没开放单聊，或者要先问主人、主人却不在这个会话里
+    /// 外人找不到它：只听主人的，或者要先问主人、主人却不在这个会话里
     private func isClosed(_ m: Member) -> Bool {
-        m.kind == .agent && ((kind == "direct" && m.allowDirect != true) || m.access == "owner" || (m.access == "ask" && !members.contains { $0.id == m.ownerId }))
+        m.kind == .agent && (m.access == "owner" || (m.access == "ask" && !members.contains { $0.id == m.ownerId }))
     }
 
     /// 这条消息叫了、却因为只听主人的而没收到的 Bot。named：是不是点了名

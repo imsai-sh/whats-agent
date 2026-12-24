@@ -141,6 +141,7 @@ nonisolated struct SystemEvent: Codable, Hashable, Sendable {
     var type: String
     var memberId: String?
     var memberName: String?
+    var ownerName: String?
     var by: String?
     var title: String?
     var limit: Int?
@@ -233,8 +234,6 @@ nonisolated struct Member: Codable, Hashable, Sendable, Identifiable {
     var wakeReady: Bool?
     /// 谁可以找它，见 Access。以后多了新的取值也要能解出来，所以不用枚举
     var access: String?
-    /// 主人之外的人能不能和它单聊
-    var allowDirect: Bool?
 }
 
 nonisolated struct Meeting: Codable, Hashable, Sendable {
@@ -320,8 +319,6 @@ nonisolated struct Agent: Codable, Hashable, Sendable, Identifiable {
     var ownerName: String?
     var online: Bool?
     var access: String?
-    /// 主人之外的人能不能和它单聊。access 是 all 时才能打开
-    var allowDirect: Bool?
     var wakeConfigured: Bool?
     var wakeUnverified: Bool?
     /// 接入未完成或已暂停，不能聊天

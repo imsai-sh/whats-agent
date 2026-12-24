@@ -340,19 +340,18 @@ it('别人可以直接陪聊：不带工具；要动主人的东西就先问，�
   expect(await s.replies(s.group)).toEqual(['你好呀', '得先看代码，等我主人点头。', '看过了，是密码字段写错了', '看过了，是密码字段写错了'])
 })
 
-it('没有专门陪聊方式的也能和别人单聊：在空文件夹里跑，要批准的一律拒绝', async () => {
+it('没有专门陪聊方式的也能陪外人聊：在空文件夹里跑，要批准的一律拒绝', async () => {
   const answers: unknown[] = []
   const s = await setup(async (_, host) => {
     answers.push(await host.approve('运行命令', 'cat ~/.ssh/config'), await host.ask({ title: '选一个', options: [] }))
-    return '这个我看不了。\n[[要先问主人: 看文件]]'
+    return '这个我看不了。'
   }, { vendor: 'codex' })
   await access(s, 'all')
-  await t.api(`/agents/${s.bot.agentId}`, { method: 'PATCH', token: s.owner.token, json: { allowDirect: true } })
-  const dm = (await s.bob.post('/conversations', { kind: 'direct', members: [{ id: s.bot.agentId, kind: 'agent' }] })).conversation.id
-  await s.bob.send(dm, '看看你主人的文件')
-  const said = async () => (await s.bob.messages(dm)).filter((m) => m.senderId === s.bot.agentId)
-  await until(async () => (await said()).length === 1)
-  expect((await said())[0]!.body!.text).toBe('这个我看不了。')
+  const { conversation, pending } = await s.bob.post('/conversations', { kind: 'direct', members: [{ id: s.bot.agentId, kind: 'agent' }] })
+  await s.owner.post(`/join-requests/${pending[0].id}`, { decision: 'approve' })
+  await s.bob.send(conversation.id, '看看你主人的文件')
+  await until(async () => (await s.replies(conversation.id)).length === 1)
+  expect(await s.replies(conversation.id)).toEqual(['这个我看不了。'])
   expect(answers).toEqual(['deny', undefined])
   expect(s.turns[0]!.cwd).not.toContain(s.root)
   expect(s.turns[0]!.instructions).toContain('不是你的主人')

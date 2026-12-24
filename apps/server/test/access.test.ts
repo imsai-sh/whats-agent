@@ -53,6 +53,53 @@ it('先问我：别人点名才弹卡片，只有主人能答，点头后才送�
   expect(await s.got()).toEqual([])
 })
 
+it('批准之前说的话，进群后补给它：只补请它来的人说的那一句', async () => {
+  const s = await setup('codex')
+  const approve = (id: string) => s.alice.post(`/join-requests/${id}`, { decision: 'approve' })
+  const create = (kind: string, ...members: object[]) => s.bob.post('/conversations', { kind, members })
+  const invited = { id: s.claude.id, kind: 'agent' }
+
+  // 私信：补最新的一句，点了别人名的不算
+  await s.set('all')
+  const dm = await create('direct', invited)
+  for (const text of ['在吗', '帮我看下日志']) await s.bob.send(dm.conversation.id, text)
+  await s.alice.send(dm.conversation.id, '我看看')
+  await s.bob.send(dm.conversation.id, '@Alice 批一下', [s.alice.id])
+  await approve(dm.pending[0].id)
+  expect(await s.got()).toMatchObject([{ text: '帮我看下日志', mentions_you: true, sender: { name: 'Bob', is_your_owner: false } }])
+
+  // 一起建的群：补开头那句。先问我的，补的是请主人点头
+  await s.set('ask')
+  const g = await create('group', { id: s.alice.id, kind: 'human' }, { id: s.other.id, kind: 'agent' }, invited)
+  const first = await s.bob.send(g.conversation.id, '周末去哪玩')
+  await s.bob.send(g.conversation.id, '最好不远')
+  await approve(g.pending[0].id)
+  const cards = (await s.alice.messages(g.conversation.id)).flatMap((m) => (m.card?.type === 'decision' ? [m.card] : []))
+  expect(cards).toMatchObject([{ title: 'Bob 找我：「周末去哪玩」，可以照做吗？', guest: { seq: first.seq } }])
+  expect(await s.got()).toEqual([])
+
+  // 只听主人的：没收到，但算点了名，主人可以在那条下面放行
+  await s.set('owner')
+  const h = await create('group', { id: s.alice.id, kind: 'human' }, invited)
+  const line = await s.bob.send(h.conversation.id, '写个方案')
+  await approve(h.pending[0].id)
+  expect((await s.bob.messages(h.conversation.id)).find((m) => m.seq === line.seq)!.mentions).toEqual([s.claude.id])
+  expect(await s.got()).toEqual([])
+  await s.set('all', { conversationId: h.conversation.id, seq: line.seq })
+  expect(await s.got()).toMatchObject([{ text: '写个方案' }])
+
+  // 开头点的是别人，或者聊到一半才拉它：都不补
+  const k = await create('group', { id: s.alice.id, kind: 'human' }, { id: s.other.id, kind: 'agent' }, invited)
+  await s.bob.send(k.conversation.id, '@Grok 你来写', [s.other.id])
+  await approve(k.pending[0].id)
+  const late = await create('group', { id: s.alice.id, kind: 'human' })
+  await s.bob.send(late.conversation.id, '先聊着')
+  const { request } = await s.bob.post(`/conversations/${late.conversation.id}/members`, invited)
+  await s.bob.send(late.conversation.id, '等它来')
+  await approve(request.id)
+  expect(await s.got()).toEqual([])
+})
+
 it('同一个人连着说，只留最新一张卡片；改回只有我，没答的都作废', async () => {
   const s = await setup()
   await s.set('ask')
@@ -224,45 +271,45 @@ it('连过来时报机器名：主人看得到，变了会更新，群里其他�
   expect(JSON.stringify((await bob.conversations()).find((c) => c.id === group))).not.toContain('web-01')
 })
 
-it('允许别人单聊：默认关着；打开后能聊，主人看不到；关掉后不再送到', async () => {
+it('私信别人的 Bot 就是开一个有主人在的群：主人批准才进来，说话不用 @，再点还是同一个', async () => {
   const s = await setup('codex')
   const open = (who = s.bob) => who.post('/conversations', { kind: 'direct', members: [{ id: s.claude.id, kind: 'agent' }] })
-  const allow = (allowDirect: boolean, who = s.alice) => t.api(`/agents/${s.claude.id}`, { method: 'PATCH', token: who.token, json: { allowDirect } })
-  await rejects(open(), /direct_closed/)
-  await rejects(allow(true), /invalid_access/)
+  const ids = (c: { members: { id: string }[] }) => c.members.map((m) => m.id).sort()
+  const { conversation: c, pending } = await open()
+  expect(c).toMatchObject({ kind: 'group', title: 'Claude · Bob', notifyMode: 'all' })
+  expect(ids(c)).toEqual([s.alice.id, s.bob.id].sort())
+  expect((await s.bob.messages(c.id)).at(-1)!.system).toMatchObject({ type: 'member_requested', memberName: 'Claude', ownerName: 'Alice', by: 'Bob' })
+
+  // 批准前再点，还是同一个群、同一个申请
+  const again = await open()
+  expect([again.conversation.id, again.pending[0].id]).toEqual([c.id, pending[0].id])
+  expect((await s.bob.messages(c.id)).filter((m) => m.system?.type === 'member_requested')).toHaveLength(1)
+  await s.alice.post(`/join-requests/${pending[0].id}`, { decision: 'approve' })
+  expect(ids((await open()).conversation)).toEqual([s.alice.id, s.bob.id, s.claude.id].sort())
+
+  // 只听主人的：没 @ 也说清楚没收到，主人改成先问我，马上补问
+  const m = await s.bob.send(c.id, '在吗')
+  expect(m).toMatchObject({ agentsNotNotified: 'owner_only', followUpTo: s.claude.id })
+  await s.set('ask', { conversationId: c.id, seq: m.seq })
+  const asked = async () => (await s.alice.messages(c.id)).filter((x) => x.card?.type === 'decision')
+  expect(await asked()).toHaveLength(1)
+  await s.bob.send(c.id, '帮我看下日志')
+  expect(await asked()).toHaveLength(2)
+
+  // 谁都能找：不用 @ 就送到，主人看得到
   await s.set('all')
-  await rejects(open(), /direct_closed/)
-  await rejects(allow(true, s.bob), /404/)
-  await allow(true)
-  expect((await s.bob.get(`/users/${s.alice.id}/agents`)).agents[0].allowDirect).toBe(true)
-
-  const { conversation, pending } = await open()
-  expect(pending).toEqual([])
-  expect(conversation.members.find((m: { id: string }) => m.id === s.claude.id)).toMatchObject({ ownerName: 'Alice', allowDirect: true })
-  expect((await open()).conversation.id).toBe(conversation.id)
-  expect((await s.alice.conversations()).some((c) => c.id === conversation.id)).toBe(false)
-  await s.bob.send(conversation.id, '在吗')
-  const [got] = await s.got()
-  expect(got).toMatchObject({ text: '在吗', conversation_kind: 'direct', sender: { name: 'Bob', is_your_owner: false } })
-  await s.claude.say(conversation.id, '在的')
-  expect((await s.bob.messages(conversation.id)).flatMap((m) => (m.body ? [m.body.text] : []))).toEqual(['在吗', '在的'])
-
-  // 主人关掉：说的话留着，但不送给它
-  await allow(false)
-  const m = await s.bob.send(conversation.id, '还在吗')
-  expect(m.agentsNotNotified).toBe('owner_only')
+  await s.bob.send(c.id, '你好')
+  expect((await s.got()).at(-1)).toMatchObject({ text: '你好', conversation_kind: 'group', follow_up: true, sender: { name: 'Bob', is_your_owner: false } })
+  expect((await s.alice.messages(c.id)).map((x) => x.body?.text)).toContain('你好')
+  // 普通的群不受影响，外人还是要点名
+  await s.bob.send(s.group, '大家好')
   expect(await s.got()).toEqual([])
 
-  // 改成先问我，单聊跟着关；再改回来也要重新打开
-  await allow(true)
-  await s.set('ask')
-  await s.set('all')
-  await rejects(open(), /direct_closed/)
-
-  // 和主人之间拉黑了，就不能再聊
-  await allow(true)
+  // 主人和 Bot 走了，再点就请回来；拉黑了就不行
+  await t.api(`/conversations/${c.id}/members/${s.claude.id}`, { method: 'DELETE', token: s.alice.token })
+  await t.api(`/conversations/${c.id}/members/${s.alice.id}`, { method: 'DELETE', token: s.alice.token })
+  const back = await open()
+  expect([back.conversation.id, ids(back.conversation), back.pending.length]).toEqual([c.id, [s.alice.id, s.bob.id].sort(), 1])
   await s.alice.post('/blocks', { userId: s.bob.id })
-  await rejects(s.bob.send(conversation.id, '喂'), /blocked/)
   await rejects(open(), /blocked/)
 })
-

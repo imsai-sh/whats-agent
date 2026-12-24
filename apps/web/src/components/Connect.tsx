@@ -24,15 +24,13 @@ type Result =
   | { type: 'prompt'; code: string; prompt: string }
   | { type: 'manual'; token: string; agentName: string; mcpUrl: string; skillUrl: string }
 
-export function ConnectAgentDialog({ client, initial, onClose, onConnected }: {
+export function ConnectAgentDialog({ client, onClose, onConnected }: {
   client: ChatClient
-  /** 一打开就选好哪一家 */
-  initial?: Vendor
   onClose: () => void
   /** 本机的 Agent 接好了，去和它聊。有 note 时还差一步，要告诉主人 */
   onConnected: (agentId: string, note?: string) => void
 }) {
-  const [vendor, setVendor] = useState(local ? undefined : initial)
+  const [vendor, setVendor] = useState<Vendor>()
   const [picked, setPicked] = useState<Access>()
   const [name, setName] = useState('')
   const [wakeEmail, setWakeEmail] = useState('')
