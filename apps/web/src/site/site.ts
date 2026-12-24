@@ -1,4 +1,5 @@
-/** 官网上会动的部分：开场的演示、可以真滑的批准卡片、滚动浮现，还有下载时的说明 */
+/** 官网上会动的部分：开场的演示、可以真滑的批准卡片、滚动浮现，还有下载时的说明。画面本身在 draw.ts */
+import { AT, SCENES } from './story.ts'
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const $ = <T extends HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q)!
@@ -6,8 +7,6 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // ---------- 开场演示 ----------
 
-/** 每一幕停留多久。第 1 幕在手机上打字，第 7 幕滑动允许，最后一幕多停一会儿 */
-const SCENES = [1300, 0, 900, 1500, 1500, 1600, 2300, 900, 1600, 1500, 5200]
 const LAST = SCENES.length - 1
 
 const stage = $('.stage')
@@ -20,7 +19,6 @@ const cues = [...stage.querySelectorAll<HTMLElement>('[data-at]')].map((el) => {
 })
 
 function show(scene: number) {
-  stage.dataset.step = String(scene)
   for (const { el, from, to } of cues) el.classList.toggle('on', scene >= from && scene < to)
 }
 
@@ -44,7 +42,7 @@ async function play() {
       // 滚走了就停在这一幕，回来接着演
       while (!visible) await wait(300)
       show(i)
-      await (i === 1 ? type() : wait(SCENES[i]!))
+      await (i === AT.typing ? type() : wait(SCENES[i]!))
     }
     stage.classList.add('reset')
     await wait(450)
@@ -67,8 +65,15 @@ const place = (p: number) => {
 }
 new ResizeObserver(() => slider.style.setProperty('--w', `${slider.clientWidth}px`)).observe(slider)
 range.addEventListener('input', () => place(range.valueAsNumber))
+const chosen = $('.chosen', card)
+/** 选好了，卡片换成结果 */
+function choose(label: string, denied = false) {
+  $('span', chosen).textContent = `你选择了「${label}」`
+  card.classList.toggle('denied', denied)
+  card.classList.add('approved')
+}
 range.addEventListener('change', () => {
-  if (range.valueAsNumber > 88) return card.classList.add('approved')
+  if (range.valueAsNumber > 88) return choose('允许')
   // 没滑到头，弹回去
   const back = () => {
     const p = range.valueAsNumber
@@ -77,8 +82,9 @@ range.addEventListener('change', () => {
   }
   back()
 })
-$('button', card).addEventListener('click', () => {
-  card.classList.remove('approved')
+for (const b of card.querySelectorAll<HTMLButtonElement>('.picks button')) b.addEventListener('click', () => choose(b.textContent!, b.classList.contains('no')))
+$('button', chosen).addEventListener('click', () => {
+  card.classList.remove('approved', 'denied')
   place(0)
 })
 

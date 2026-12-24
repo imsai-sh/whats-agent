@@ -91,7 +91,7 @@ VITE_DESKTOP_SERVER=https://chat.example.com pnpm --filter @agent-im/desktop dis
 pnpm --filter @agent-im/desktop release
 ```
 
-第二条把安装包放进 `apps/server/downloads`，传到服务器的同一个目录，首页的「Mac 版」就会指向它。只在自己电脑上用时，把 `dist:mac` 换成 `local`，不签名，直接装进「应用程序」。
+第二条把安装包放进 `apps/server/downloads`，传到服务器的同一个目录，首页的「Mac」按钮就会指向它。只在自己电脑上用时，把 `dist:mac` 换成 `local`，不签名，直接装进「应用程序」。
 
 服务器带宽小的话，第二条加上 `--github`：安装包也发到仓库的 GitHub Release，官网优先从那里下载，自己的服务器作备用，自动更新也仍从自己的服务器下载。需要登录好 [GitHub CLI](https://cli.github.com)，并且当前提交已经推送。
 
