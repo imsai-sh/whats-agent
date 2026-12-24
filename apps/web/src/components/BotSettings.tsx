@@ -45,7 +45,7 @@ export function BotSettings({ client, agent, onClose, onFallback }: {
         <Avatar name={agent.name} id={agent.id} kind="agent" vendor={agent.vendor} online={agent.online} size={44} />
         <div className="row-main">
           <b>{agent.name}</b>
-          <div className="row-sub">{VENDOR_LABEL[agent.vendor]}{agent.machine && ` · ${agent.machine}`} · {agent.setupPending ? '待完成接入' : agent.online ? '在线' : '离线'}</div>
+          <div className="row-sub">{VENDOR_LABEL[agent.vendor]} · {agent.setupPending ? '待完成接入' : agent.online ? '在线' : '离线'}</div>
         </div>
         <button className="icon-btn" title="修改名字" aria-label="修改名字" onClick={() => setName(name === undefined ? agent.name : undefined)}><Icon name="edit" size={17} /></button>
       </div>
@@ -58,6 +58,7 @@ export function BotSettings({ client, agent, onClose, onFallback }: {
           <button className="btn small" disabled={busy || !name.trim()}>保存</button>
         </form>
       )}
+      {agent.machine && <MachineName client={client} agent={agent} machine={agent.machine} />}
       {isBridge(agent.vendor) ? (
         <LocalInfo agent={agent} />
       ) : isGateway(agent.vendor) ? (
@@ -120,6 +121,23 @@ export function BotSettings({ client, agent, onClose, onFallback }: {
   )
 }
 
+/** 所在的机器，可以改名 */
+function MachineName({ client, agent, machine }: { client: ChatClient; agent: AgentInfo; machine: string }) {
+  const [name, setName] = useState<string>()
+  const { busy, error, run } = useAsync()
+  if (name === undefined) return <p className="hint">在「{machine}」上运行。<button className="link" onClick={() => setName(machine)}>给机器改名</button></p>
+  return (
+    <>
+      <form className="rename" onSubmit={(e) => { e.preventDefault(); void run(async () => { await client.renameMachineOf(agent.id, name); setName(undefined) }) }}>
+        <input className="input small" autoFocus aria-label="机器名字" placeholder="留空就用机器自己的名字" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn small" disabled={busy}>保存</button>
+      </form>
+      <p className="hint small">同一台机器上的 Bot 都会跟着变，只有你看得到。留空就用机器自己的名字。</p>
+      {error && <div className="form-error" role="alert">{error}</div>}
+    </>
+  )
+}
+
 /** 本机的 Agent：跑在哪台电脑、它自己的文件夹在哪 */
 function LocalInfo({ agent }: { agent: AgentInfo }) {
   const local = useLocalBots().find((b) => b.agentId === agent.id)
@@ -128,8 +146,8 @@ function LocalInfo({ agent }: { agent: AgentInfo }) {
       {local && !local.enabled && <p className="hint">已在这台电脑上停用，不会收消息。在通讯录里打开它的开关，就会上线并补收错过的消息。</p>}
       {local ? (
         <p className="hint folder"><Icon name="folder" size={16} />{local.dir}</p>
-      ) : (
-        <p className="hint">{agent.online ? `正在${agent.machine ? `「${agent.machine}」` : `你的${desktop ? '另一台' : ''}电脑`}上运行。` : `打开${agent.machine ? `「${agent.machine}」` : '它所在电脑'}上的 WhatsAgent 桌面版，它就会上线，并补收错过的消息。`}</p>
+      ) : !(agent.online && agent.machine) && (
+        <p className="hint">{agent.online ? `正在你的${desktop ? '另一台' : ''}电脑上运行。` : '打开它所在电脑上的 WhatsAgent 桌面版，它就会上线，并补收错过的消息。'}</p>
       )}
       {local?.error && <div className="form-error" role="alert">{local.error}</div>}
       <p className="hint small">

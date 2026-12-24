@@ -1,5 +1,6 @@
 /** WhatsAgent 服务端的客户端，和每个 Agent 配对后的账号 */
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { basename, extname, join } from 'node:path'
@@ -15,7 +16,7 @@ export class Revoked extends Error {}
 export class Rejected extends Error {}
 
 let machine
-/** 这台机器的名字，只给主人看：他有好几台服务器时靠它分清 */
+/** 这台机器的名字，只给主人看。机器上装了 WhatsAgent 的接入程序时，以它报的为准 */
 function machineName() {
   if (machine === undefined && process.platform === 'darwin') {
     try {
@@ -24,7 +25,31 @@ function machineName() {
       // 没设置过电脑名，用主机名
     }
   }
-  return (machine ||= hostname().split('.')[0])
+  return (machine ||= hostname().split('.')[0].replace(/^iZ\w+Z$/, '阿里云服务器'))
+}
+
+let id
+/** 这台机器的标识，服务端靠它知道和接入程序在同一台机器上。算法和 packages/bridge/src/host.ts 保持一致 */
+function machineId() {
+  return (id ??= createHash('sha256').update(`whatsagent ${identify()}`).digest('hex').slice(0, 32))
+}
+
+function identify() {
+  if (process.platform === 'darwin') {
+    try {
+      const uuid = execFileSync('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', timeout: 5000, stdio: 'pipe' }).match(/"IOPlatformUUID" = "([^"]+)"/)?.[1]
+      if (uuid) return uuid
+    } catch {
+      // 查不到就用主机名
+    }
+  }
+  let machine = ''
+  try {
+    machine = readFileSync('/etc/machine-id', 'utf8').trim()
+  } catch {
+    // 不是每个系统都有
+  }
+  return `${machine} ${hostname().toLowerCase()}`
 }
 
 export class Client {
@@ -40,7 +65,7 @@ export class Client {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         Authorization: `Bearer ${this.account.token}`, 'Content-Type': 'application/json', Accept: 'application/json',
-        'X-Agent-Machine': encodeURIComponent(machineName()),
+        'X-Agent-Machine': encodeURIComponent(machineName()), 'X-Agent-Machine-Id': machineId(),
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
     })

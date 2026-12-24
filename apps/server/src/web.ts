@@ -18,7 +18,7 @@ import { currentGroup, groupImage, groupSection } from './group.ts'
 import { sha256 } from './hash.ts'
 import { acceptInvite, readInvite } from './invites.ts'
 import { handleMcp } from './mcp.ts'
-import { noteMachine } from './agents.ts'
+import { noteMachine } from './hosts.ts'
 import { bridgeProgram } from './machines.ts'
 import { meetingSkill } from './meeting-skill.ts'
 import { enterMeeting, findMeeting, meetingInfo } from './meetings.ts'
@@ -49,7 +49,7 @@ export function createWeb(app: App) {
   web.all('/mcp', bodyLimit({ maxSize: 30 * 1024 * 1024 }), async (c) => {
     const agent = await agentFromToken(app, c.req.header('Authorization'))
     if (agent) {
-      await noteMachine(app, agent, c.req.header('X-Agent-Machine'))
+      await noteMachine(app, agent, c.req.header('X-Agent-Machine-Id'), c.req.header('X-Agent-Machine'))
       return handleMcp(app, c.req.raw, agent)
     }
     const reason = c.req.header('Authorization') ? 'error="invalid_token", ' : ''

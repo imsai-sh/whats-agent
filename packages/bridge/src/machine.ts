@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { isBridge, type MachineJob, type MachineResult } from '@agent-im/protocol'
-import { machineName } from './host.ts'
+import { machineId, machineName } from './host.ts'
 import { Rejected, Revoked, sleep, type Fetch } from './im.ts'
 import type { Bridge } from './index.ts'
 
@@ -26,7 +26,7 @@ export function readJoined(file: string): Joined | undefined {
 
 /** 用安装命令里的一次性码登记，返回这台机器的名字 */
 export async function enroll(fetch: Fetch, file: string, server: string, code: string): Promise<string> {
-  const { token, name } = await call<{ token: string; name: string }>(fetch, { server, token: '' }, 'join', { code, name: await machineName() })
+  const { token, name } = await call<{ token: string; name: string }>(fetch, { server, token: '' }, 'join', { code, name: await machineName(), device: await machineId() })
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify({ server, token }), { mode: 0o600 })
   chmodSync(file, 0o600)
@@ -99,7 +99,7 @@ export class Machine {
         const found = await bridge.scan(joined.server)
         const bots = this.bots()
         this.sent = JSON.stringify(bots)
-        const { job, version } = await call<{ job?: MachineJob; version?: string }>(this.fetch, joined, 'sync', { found, bots, done }, AbortSignal.any([signal, poll.signal]))
+        const { job, version } = await call<{ job?: MachineJob; version?: string }>(this.fetch, joined, 'sync', { found, bots, done, name: await machineName(), device: await machineId() }, AbortSignal.any([signal, poll.signal]))
         done = undefined
         wait = 1000
         if (job) done = { id: job.id, ...(await this.perform(job)) }

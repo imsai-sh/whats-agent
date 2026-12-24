@@ -8,6 +8,7 @@ import type { MachineInfo } from '@agent-im/protocol'
 import { Bridge, Store } from '@agent-im/bridge'
 import { afterAll, expect, it } from 'vitest'
 import type { Engine } from '../../../packages/bridge/src/engine.ts'
+import { machineName } from '../../../packages/bridge/src/host.ts'
 import { enroll, leave, Machine, readJoined } from '../../../packages/bridge/src/machine.ts'
 import { rejects, until, useServer } from './harness.ts'
 
@@ -120,6 +121,31 @@ it('一次性码只能用一次；不在线时马上说清楚', async () => {
   const [m] = await machines(owner)
   expect(m).toMatchObject({ online: false, found: [] })
   expect(await owner.post(`/machines/${m!.id}/agents`, { vendor: 'codex', agent: '' })).toEqual({ error: expect.stringContaining('不在线') })
+})
+
+it('名字听服务器上的程序的；换了主机名还是这台，主人起的名字带过去', async () => {
+  const owner = await t.human('Alice')
+  const file = join(files, 'named.json')
+  await enroll(fetch, file, t.url, await codeOf(owner))
+  const { token } = readJoined(file)!
+  const name = async () => (await machines(owner))[0]!.name
+  const { id } = (await machines(owner))[0]!
+  const rename = (name: string) => t.api(`/machines/${id}`, { method: 'PATCH', token: owner.token, json: { name } })
+  const sync = async (device: string | undefined, name: string | undefined, shown: string) => {
+    const abort = new AbortController()
+    const poll = t.api('/machine/sync', { method: 'POST', token, signal: abort.signal, json: { found: [], bots: [], name, device } }).catch(() => {})
+    await until(async () => (await machines(owner))[0]!.name === shown)
+    abort.abort()
+    await poll
+  }
+  expect(await name()).toBe((await machineName()).slice(0, 40))
+  await sync('a'.repeat(32), 'web-01', 'web-01')
+  await rename('杭州')
+  await sync('b'.repeat(32), 'web-02', '杭州')
+  // 旧版程序不报名字
+  await sync(undefined, undefined, '杭州')
+  await rename('')
+  expect(await name()).toBe('web-02')
 })
 
 it('上报的内容只留认识的字段', async () => {

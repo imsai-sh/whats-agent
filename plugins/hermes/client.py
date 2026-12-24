@@ -1,7 +1,9 @@
 """WhatsAgent 服务端的客户端：读配对信息、调用 MCP 工具。只用标准库。"""
 import asyncio
+import hashlib
 import json
 import platform
+import re
 import subprocess
 import threading
 import urllib.error
@@ -31,7 +33,7 @@ def load_account():
 
 @lru_cache(maxsize=1)
 def machine_name():
-    """这台机器的名字，只给主人看：他有好几台服务器时靠它分清"""
+    """这台机器的名字，只给主人看。机器上装了 WhatsAgent 的接入程序时，以它报的为准"""
     if platform.system() == "Darwin":
         try:
             name = subprocess.run(["/usr/sbin/scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=5).stdout.strip()
@@ -39,7 +41,30 @@ def machine_name():
                 return name
         except (OSError, subprocess.SubprocessError):
             pass  # 没设置过电脑名，用主机名
-    return platform.node().split(".")[0]
+    return re.sub(r"^iZ\w+Z$", "阿里云服务器", platform.node().split(".")[0])
+
+
+@lru_cache(maxsize=1)
+def machine_id():
+    """这台机器的标识，服务端靠它知道和接入程序在同一台机器上。算法和 packages/bridge/src/host.ts 保持一致"""
+    return hashlib.sha256(f"whatsagent {_identify()}".encode()).hexdigest()[:32]
+
+
+def _identify():
+    if platform.system() == "Darwin":
+        try:
+            out = subprocess.run(["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, timeout=5).stdout
+            found = re.search(r'"IOPlatformUUID" = "([^"]+)"', out)
+            if found:
+                return found[1]
+        except (OSError, subprocess.SubprocessError):
+            pass  # 查不到就用主机名
+    try:
+        with open("/etc/machine-id", encoding="utf-8") as f:
+            machine = f.read().strip()
+    except OSError:
+        machine = ""  # 不是每个系统都有
+    return f"{machine} {platform.node().lower()}"
 
 
 def raw(account, name, args, timeout=75):
@@ -47,7 +72,7 @@ def raw(account, name, args, timeout=75):
     payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
     request = urllib.request.Request(account["mcp_url"], json.dumps(payload).encode(), {
         "Authorization": "Bearer " + account["token"], "Content-Type": "application/json", "Accept": "application/json",
-        "X-Agent-Machine": urllib.parse.quote(machine_name()),
+        "X-Agent-Machine": urllib.parse.quote(machine_name()), "X-Agent-Machine-Id": machine_id(),
     })
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
