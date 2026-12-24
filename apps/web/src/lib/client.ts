@@ -551,18 +551,18 @@ export function withOpenCards({ messages, open }: Pick<State, 'messages' | 'open
 
 /**
  * 界面上的顺序：回答待在它那张任务卡片的位置，几个 Bot 同时干活时，谁先答完都不会挪动别人。
- * 等的时候有人又说了话，就留在后面，免得回答出现在上面没人看到。
+ * 等的时候有人又说了话，或者它自己先回了句「收到」，就留在后面，免得回答出现在上面没人看到。
  */
 export function displayOrder(messages: StoredMessage[]) {
   const cards = new Set(messages.filter((m) => m.card).map((m) => m.seq))
-  const spoke = messages.filter((m) => m.senderKind === 'human').map((m) => m.seq)
+  const spoke = messages.filter((m) => m.senderKind === 'human' || (m.body && !m.body.task))
   const answered = new Set<number>()
   const inPlace = new Map<number, StoredMessage>()
   for (const m of messages) {
     const card = m.body?.task?.seq
     if (card === undefined) continue
     answered.add(card)
-    if (cards.has(card) && !spoke.some((seq) => seq > card && seq < m.seq)) inPlace.set(card, m)
+    if (cards.has(card) && !spoke.some((x) => x.seq > card && x.seq < m.seq && (x.senderKind === 'human' || x.senderId === m.senderId))) inPlace.set(card, m)
   }
   const moved = new Set(inPlace.values())
   return messages.flatMap((m) => {

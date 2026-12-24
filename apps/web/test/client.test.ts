@@ -124,6 +124,10 @@ it('几个 Bot 同时干活：回答待在各自卡片的位置，谁先答完�
   expect(order(...start, answer(5, 4))).toEqual([1, 2, 3, 5])
   expect(order(...start, answer(5, 4), answer(6, 2), answer(7, 3))).toEqual([1, 6, 7, 5])
   expect(order(...start, answer(5, 3), message(6), answer(7, 2), answer(8, 4))).toEqual([1, 5, 6, 7, 8])
+  // 它自己先回了句「收到」，结果排在后面；别的 Bot 说话不影响
+  const says = (seq: number, senderId: string) => message(seq, { senderKind: 'agent', senderId })
+  expect(order(message(1), card(2), says(3, 'bob'), answer(4, 2))).toEqual([1, 3, 4])
+  expect(order(message(1), card(2), says(3, 'other'), answer(4, 2))).toEqual([1, 4, 3])
   // 卡片还在更早的历史里，没加载
   expect(order(card(4), answer(5, 2))).toEqual([4, 5])
 })

@@ -151,9 +151,7 @@ function LocalInfo({ agent }: { agent: AgentInfo }) {
       )}
       {local?.error && <div className="form-error" role="alert">{local.error}</div>}
       <p className="hint small">
-        {agent.vendor === 'workbuddy'
-          ? '它能看、也能改这台电脑上的文件，还能联网。我们要求它动别处的文件、装软件、往外发东西之前先问你，但这靠它自觉，不像其他几家会被拦住。'
-          : '它能看这台电脑上的文件，但只能随便改自己的文件夹：改代码时会先克隆一份项目到里面。要动别处的文件或联网时，会先发卡片请你批准。'}
+        你让它做事时，它能直接读写这台电脑上的文件、运行命令、联网。改代码时会先克隆一份项目到自己的文件夹。
       </p>
     </>
   )

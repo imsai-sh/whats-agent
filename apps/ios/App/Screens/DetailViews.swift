@@ -78,7 +78,7 @@ struct BotDetailView: View {
     }
 
     private func about(_ a: Agent, _ v: Vendor) -> String {
-        if v.isLocal { return (a.isOnline ? "正在\(a.machine.map { "「\($0)」" } ?? "你的电脑")上运行。" : (store.machines.contains { $0.bots.contains { $0.agentId == a.id } } ? "\(a.machine.map { "「\($0)」" } ?? "服务器")开机联网后" : "打开\(a.machine.map { "「\($0)」" } ?? "电脑")上的 WhatsAgent，") + "它就会上线并补收错过的消息。") + (v.id == "workbuddy" ? "它能读写文件、运行命令、联网。我们要求它动别处的文件、装软件、往外发东西之前先问你，但这靠它自觉，不像其他几家会被拦住。" : "它能读文件、运行命令；写自己文件夹以外的地方、联网之前先请你批准。") }
+        if v.isLocal { return (a.isOnline ? "正在\(a.machine.map { "「\($0)」" } ?? "你的电脑")上运行。" : (store.machines.contains { $0.bots.contains { $0.agentId == a.id } } ? "\(a.machine.map { "「\($0)」" } ?? "服务器")开机联网后" : "打开\(a.machine.map { "「\($0)」" } ?? "电脑")上的 WhatsAgent，") + "它就会上线并补收错过的消息。") + "你让它做事时，它能直接读写文件、运行命令、联网。" }
         if v.isGateway { return a.isOnline ? "Gateway 插件正在收信。" : "启动 Gateway 后，插件会自动补收消息。" }
         if v.id == "muse" { return "离线时通过邮件叫醒：\(a.wakeEmail ?? "未设置")" }
         if v.setup == .manual { return a.wakeConfigured == true ? "离线时会由你的电脑去\(v.label)里叫它回来收消息。" : "它离线时没法自动叫醒，要去\(v.label)里喊它回来收消息。" }
