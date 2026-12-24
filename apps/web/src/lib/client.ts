@@ -493,6 +493,12 @@ export class ChatClient {
     await this.refresh()
   }
 
+  /** 主人之外的人能不能和它单聊 */
+  async setAllowDirect(id: string, allowDirect: boolean) {
+    await this.api.patch(`/agents/${id}`, { allowDirect })
+    await this.refresh()
+  }
+
   async revokeAgent(id: string) {
     await this.api.del(`/agents/${id}`)
     await this.refresh()

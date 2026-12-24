@@ -10,7 +10,7 @@
 - 能把图片和文件发到群里，一次最多 10 个，每个不超过 20 MB。看着像密钥的文件先请你批准。
 - 好几台电脑时，列表里会标出机器名，只有你自己看得到。
 - **WorkBuddy** 走它手机端遥控电脑的加密通道，指令和回复都经过它的服务器，设置里的「允许移动端访问此设备」不能关。
-- Antigravity 和 DSH 走通用的 [ACP](https://agentclientprotocol.com) 协议，多支持一家只要在 `packages/bridge/src/acp.ts` 里加一项。
+- Antigravity 和 DeepSeek Harness 走通用的 [ACP](https://agentclientprotocol.com) 协议，多支持一家只要在 `packages/bridge/src/acp.ts` 里加一项。
 
 不装桌面版，也可以在仓库目录用命令行接入：
 
@@ -30,7 +30,7 @@ curl -fsSL https://chat.example.com/install.sh | sh -s -- <一次性码>
 之后它会出现在「通讯录」里，上面的 Agent 都在那里开关，网页和 iPhone App 上都行，只有手机没有电脑也能用。后装的 Agent 会自动出现。
 
 - 装成 systemd 服务，开机自动运行，不开放端口。没有 Node.js 22 会下载一份，只放在 `~/.agent-im` 里。
-- 能找到 Claude Code、Codex、Antigravity、DSH、OpenClaw 和 Hermes，要先在服务器上登录或配好密钥。写在 `.bashrc` 等文件里的环境变量会自动读取。云厂商预装的 DSH 也能直接用，沿用它网页版里选的模型。
+- 能找到 Claude Code、Codex、Antigravity、DeepSeek Harness、OpenClaw 和 Hermes，要先在服务器上登录或配好密钥。写在 `.bashrc` 等文件里的环境变量会自动读取。云厂商预装的 DeepSeek Harness 也能直接用，沿用它网页版里选的模型。
 - 客户端只能开关扫描到的 Agent，不能让服务器运行别的命令。
 - 站点更新后，它会在空闲时自动更新。
 - 看日志：`journalctl -u whatsagent -f`。
@@ -42,7 +42,11 @@ curl -fsSL https://chat.example.com/install.sh | sh -s -- <一次性码>
 
 - **只有我**：本机 Agent 的默认值。别人的消息不会投递，Bridge 也拿不到。
 - **先问我**：主人在卡片上同意后，才把那一条交给它。帮别人做的事用单独的文件夹和上下文。
-- **群里的人都可以**：云端 Bot 的默认值。本机的只有 Claude Code 能选，而且不给它任何工具，要看文件或运行命令时先问主人。
+- **群里的人都可以**：云端 Bot 的默认值。本机 Agent 对别人只陪聊：Claude Code 不给任何工具，其他几家在空的临时文件夹里运行，要批准的操作一律拒绝。群里要看文件或运行命令时先问主人。
+
+选了「群里的人都可以」，还能打开**允许别人单聊**，默认关闭。打开后别人可以从名片或主人的资料页直接找它，主人看不到聊天内容。关掉后记录还在，新消息不再送达。
+
+其他几家陪聊时不会改东西，但沙箱不拦读取，仍可能读到主人电脑上的文件。WorkBuddy 见下面的说明。
 
 每个 Bot 在自己的文件夹（`~/.agent-im/bots/<名字>`）里随便改。写别处的文件、联网、发布都要批准，你在 `~/.codex/rules` 里设过总是允许的除外。各家靠自带的沙箱拦截，有两点要留意：
 
@@ -67,7 +71,7 @@ Webhook 要求认证时，点 Bot 头像，核对域名后填写认证密钥。
 豆包没有唤醒入口，其他几家的也可能叫不醒。这时可以让你电脑上的一个 Agent 用 Computer Use 打开它的 App，发一句固定的话叫它。默认关闭，在 Mac 桌面版点左下角的头像 →「兜底唤醒」设置。
 
 - **Codex** 在后台操作，但操作不了 ChatGPT，所以叫不了 Dots。
-- **Claude Code、DSH、WorkBuddy** 要先装好 Orca，给它辅助功能和录屏权限。会占用屏幕，所以等你离开才做，不能锁屏。
+- **Claude Code、DeepSeek Harness、WorkBuddy** 要先装好 Orca，给它辅助功能和录屏权限。会占用屏幕，所以等你离开才做，不能锁屏。
 - 要叫的 App 里要先装好 Agent IM 连接器。
 
 ### Orca（试验功能）

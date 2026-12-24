@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isBridge, isGateway, taskEnded, VENDORS, type ConversationSummary, type Member, type StoredMessage, type Vendor } from '@agent-im/protocol'
 import { displayOrder, type ChatClient, type Outgoing } from '../lib/client.ts'
-import { convTitle, fmtDivider, systemLine, useClientState } from '../lib/view.ts'
+import { convTitle, fmtDivider, ownerOf, systemLine, useClientState } from '../lib/view.ts'
 import { Avatar, BotTag } from './Avatar.tsx'
 import { CardView, TaskTrace } from './Cards.tsx'
 import { ChatInfo } from './ChatInfo.tsx'
@@ -136,7 +136,7 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
         <div className="chat-title">
           <div className="chat-name">
             <span>{convTitle(conv, me)}</span>
-            {other?.kind === 'agent' && <BotTag name={other.name} vendor={other.vendor} />}
+            {other?.kind === 'agent' && <BotTag name={other.name} vendor={other.vendor} owner={ownerOf(other, me)} />}
           </div>
           {subtitle && <div className="chat-sub"><MachineTag name={machine} />{online !== undefined && <i className={online ? 'dot on' : 'dot'} />}{subtitle}</div>}
         </div>
@@ -159,6 +159,7 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
             <div className="column" ref={content}>
               {(loadingOlder || !messages?.length) && <div className="older">加载中…</div>}
               {noMore && messages && messages.length > 0 && <div className="older">没有更早的消息了</div>}
+              {ownerOf(other, me) && <div className="older">这是 {ownerOf(other, me)} 的 Bot。{ownerOf(other, me)} 看不到你们的聊天，但 Bot 自己会记得，不要说私密的事。</div>}
               {messages?.map((m, i) => (
                 <MessageRow key={m.body?.task?.seq ?? m.seq} m={m} prev={messages[i - 1]} conv={conv} client={client}
                   showStatus={m.seq === latestSeq && !(working && m.deliveries?.length === 1 && m.deliveries[0]!.status === 'delivered')} firstNew={m.seq === firstNew} onProfile={profile} />
@@ -239,7 +240,8 @@ function MessageRow({ m, prev, conv, client, showStatus, firstNew, onProfile }: 
           {!mine && conv.kind !== 'direct' && !grouped && (
             <div className="msg-name">
               {name}
-              {agent && <BotTag name={name} vendor={sender?.vendor} owner={sender?.ownerId && sender.ownerId !== me.id ? sender.ownerName : undefined} />}
+              {agent && <BotTag name={name} vendor={sender?.vendor} owner={ownerOf(sender, me.id)} />}
+              {agent && <MachineTag name={client.getState().agents.find((a) => a.id === m.senderId)?.machine} />}
             </div>
           )}
           <div className="msg-line">

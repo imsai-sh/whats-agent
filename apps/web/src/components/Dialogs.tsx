@@ -154,7 +154,7 @@ function PeoplePicker({ client, exclude, picked, onChange }: {
 
   const rows = listItems(state, client.me.id, q, users).filter((r) => !r.conversation || r.conversation.kind === 'direct')
   const mine = rows.filter((r) => r.bot && !r.bot.setupPending && !exclude?.has(r.id))
-  const contacts = rows.filter((r) => !r.bot)
+  const contacts = rows.filter((r) => !r.bot && !r.theirs)
   const on = (id: string) => picked.some((p) => p.id === id)
   const row = (p: Pick, sub?: string, children?: ReactNode) => (
     <PickRow key={p.id} p={p} on={on(p.id)} sub={sub} children={children}

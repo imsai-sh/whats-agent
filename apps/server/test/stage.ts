@@ -21,7 +21,7 @@ const CAST = [
   { vendor: 'claude', name: 'Claude Code', machine: '客厅的 Mac mini' },
   { vendor: 'codex', name: 'Codex', machine: 'tokyo-01' },
   { vendor: 'hermes', name: 'Hermes', machine: 'singapore-02' },
-  { vendor: 'dsh', name: 'DSH', machine: 'tokyo-01' },
+  { vendor: 'dsh', name: 'DeepSeek Harness', machine: 'tokyo-01' },
 ] as const
 
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(BASE)) throw new Error('只能对本机的服务运行')
@@ -263,7 +263,7 @@ for (const c of (await me.api('/conversations')).data.conversations as any[]) {
   await me.api(`/conversations/${c.id}/read`, { method: 'POST', json: { seq: c.lastSeq } })
 }
 for (const b of bots) if (b.vendor !== 'dsh') await b.skip()
-// DSH 不上线，用来看离线的样子
+// DeepSeek Harness 不上线，用来看离线的样子
 for (const b of bots) if (b.vendor !== 'dsh') void b.listen()
 await sleep(500)
 process.stdin.on('data', async () => {

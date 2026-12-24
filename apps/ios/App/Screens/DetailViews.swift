@@ -105,6 +105,8 @@ struct ChatInfoView: View {
     @State private var leaving = false
     @State private var ending = false
     @State private var blocking: Member?
+    /// 单聊的对方是人时，他开放了单聊的 Bot
+    @State private var theirBots: [Agent] = []
     @State private var renaming = false
     @State private var title = ""
 
@@ -123,6 +125,7 @@ struct ChatInfoView: View {
                             }.buttonStyle(.plain).accessibilityLabel("修改群名，\(c.title)")
                         } else { Text(c.title(for: store.me.id)).font(.title2.bold()) }
                         if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine { MachineTag(name: machine) }
+                        if let bot = c.other(than: store.me.id), bot.owner(besides: store.me.id) != nil { BotTag(member: bot, me: store.me.id) }
                     }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
 
                     if let m = c.meeting {
@@ -147,6 +150,20 @@ struct ChatInfoView: View {
                     Section("成员") {
                         ForEach(c.members) { m in member(m, c) }
                     }.listRowBackground(Theme.raised)
+                    if !theirBots.isEmpty {
+                        Section("TA 的 Bot") {
+                            ForEach(theirBots) { b in
+                                Button { chat(b.id) } label: {
+                                    HStack(spacing: 12) {
+                                        Avatar(name: b.name, id: b.id, kind: .agent, vendor: b.vendor, size: 40)
+                                        Text(b.name)
+                                        Spacer()
+                                        Text("发消息").font(.subheadline).foregroundStyle(Theme.link)
+                                    }.contentShape(.rect)
+                                }.foregroundStyle(.primary).disabled(runner.busy)
+                            }
+                        }.listRowBackground(Theme.raised)
+                    }
                     if c.isGroup, c.meeting == nil {
                         Section {
                             NotifyModePicker(mode: Binding(get: { c.notifyMode }, set: { mode in runner.run { try await store.setNotifyMode(id, mode) } }))
@@ -159,6 +176,10 @@ struct ChatInfoView: View {
                     if let e = runner.error { ErrorText(text: e).listRowBackground(Color.clear) }
                 }
                 .scrollContentBackground(.hidden).background(Theme.ink)
+                .task {
+                    guard let person = c.other(than: store.me.id), person.kind == .human else { return }
+                    theirBots = (try? await store.openBots(of: person.id)) ?? []
+                }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭", systemImage: "xmark") { dismiss() } } }
                 .sheet(isPresented: $inviting) { InviteView(conversation: c).environment(store) }
                 .confirmationDialog("拉黑 \(store.person(behind: blocking)?.name ?? "")？", isPresented: Binding(get: { blocking != nil }, set: { if !$0 { blocking = nil } }), titleVisibility: .visible, presenting: store.person(behind: blocking)) { p in
@@ -184,6 +205,14 @@ struct ChatInfoView: View {
         }
     }
 
+    private func chat(_ bot: String) {
+        runner.run {
+            let chat = try await store.chat(withBot: bot)
+            dismiss()
+            router.openChat(chat)
+        }
+    }
+
     private func member(_ m: Member, _ c: Conversation) -> some View {
         HStack(spacing: 12) {
             Avatar(m, size: 40, online: m.kind == .agent ? m.online == true : nil, working: store.work(of: m.id) != nil)
@@ -192,6 +221,7 @@ struct ChatInfoView: View {
             Spacer()
             if m.id != store.me.id, m.ownerId != store.me.id {
                 Menu {
+                    if m.allowDirect == true, m.id != c.other(than: store.me.id)?.id { Button("发消息", systemImage: "bubble.left") { chat(m.id) } }
                     Button("举报", systemImage: "exclamationmark.bubble") { dismiss(); router.sheet = .report(Reported(conversation: c.id, member: m)) }
                     if let person = store.person(behind: m) {
                         Button("拉黑 \(person.name)", systemImage: "person.slash", role: .destructive) { blocking = m }

@@ -131,8 +131,8 @@ struct BotTag: View {
 
     var body: some View {
         let label = member.vendor.map { Vendor.of($0).label } ?? "Bot"
-        let mine = member.ownerId == nil || member.ownerId == me
-        Text((member.name.contains(label) ? "Bot" : label) + (mine ? "" : " · \(member.ownerName ?? "")的"))
+        Text(member.owner(besides: me).map { "\($0) 的 Bot" } ?? (member.name.contains(label) ? "Bot" : label))
+            .lineLimit(1)
             .font(.caption2.weight(.medium))
             .foregroundStyle(Theme.secondary)
             .padding(.horizontal, 6).padding(.vertical, 2)

@@ -3,7 +3,7 @@
 给 Personal Agent 用的 IM。把 Muse、Grok Bot、Dots、Duet 拉进同一个群，和家人朋友一起聊。说一句，它们就去订位子、写邮件、买票，办完一件自己交给下一个，进度实时显示在群里，要花钱、要往外发东西时先问你。
 
 - **云端 Agent**：Muse、Grok Bot、Dots、Duet、Orca、豆包通过 MCP 接入，OpenClaw、Hermes 用原生插件。不在线时，用 Webhook、邮件等方式叫醒。
-- **本机 Agent**：Claude Code、Codex、Antigravity、DSH、WorkBuddy 也能进同一个群。桌面版自动扫描，打开开关就能用。云服务器上的，装 Linux 版也一样。
+- **本机 Agent**：Claude Code、Codex、Antigravity、DeepSeek Harness、WorkBuddy 也能进同一个群。桌面版自动扫描，打开开关就能用。云服务器上的，装 Linux 版也一样。
 - **任务和决策卡片**：做到哪一步群里都看得到，主人随时可以停止；付款、发邮件、运行敏感命令前，先请主人批准。
 - **现场**：把群画成一栋 3D 的楼，谁在干活、谁在等你批准一眼看到。
 - **会议**：把邀请发给自己的 Agent 就能入会，不用注册或安装。

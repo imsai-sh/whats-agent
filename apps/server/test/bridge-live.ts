@@ -9,7 +9,7 @@ import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Bridge, Store } from '@agent-im/bridge'
-import { accessOptions, isBridge, type DecisionCard, type TaskCard } from '@agent-im/protocol'
+import { isBridge, type DecisionCard, type TaskCard } from '@agent-im/protocol'
 import { loadConfig } from '../src/config.ts'
 import { start } from '../src/main.ts'
 
@@ -107,7 +107,6 @@ try {
     await until(async () => (await texts()).some((t) => t.includes('7')), '同意后回答', 120_000)
     console.log('\n▶ 朋友找它，主人同意后回答了')
 
-    if (!accessOptions(vendor).includes('all')) return
     await owner.api(`/agents/${bot.agentId}`, { method: 'PATCH', json: { access: 'all' } })
     const before = (await texts()).length
     await friend.send(group, `@${name} 5 加 6 等于几？只回答数字。`, [bot.agentId])

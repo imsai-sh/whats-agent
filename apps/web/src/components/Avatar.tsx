@@ -69,9 +69,9 @@ export function Avatar({
 
 export const VENDOR_LABEL: Record<string, string> = Object.fromEntries(Object.entries(VENDORS).map(([v, { label }]) => [v, label]))
 
-/** 名字后面的说明：是哪家的、谁的、在哪台机器上。名字和图标已经说清楚了就不显示 */
+/** 名字后面的说明：别人的写「谁的 Bot」，自己的写是哪家的、在哪台机器上。名字和图标已经说清楚了就不显示 */
 export function BotTag({ name, vendor, owner, machine }: { name: string; vendor?: string; owner?: string; machine?: string }) {
   const label = VENDOR_LABEL[vendor ?? ''] ?? 'Bot'
-  const text = [!name.includes(label) && label, owner && `${owner} 的`, machine].filter(Boolean).join(' · ')
+  const text = owner ? `${owner} 的 Bot` : [!name.includes(label) && label, machine].filter(Boolean).join(' · ')
   return text ? <span className="agent-tag">{text}</span> : null
 }

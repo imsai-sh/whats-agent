@@ -59,11 +59,6 @@ export async function run(opts: RunnerOptions): Promise<void> {
         if (stop.size && ![...tasks.values()].some((t) => stop.has(t.messageId)) && !got.messages.length) await sleep(1000, signal)
 
         for (const m of got.messages) {
-          // 外人的话，主人没点过头就只能陪聊。这家保证不了只陪聊的话，直接丢掉
-          if (isGuest(m) && !m.sender.approved_by_owner && !opts.engine.chat) {
-            await im.insist('ack_message', { conversation_id: m.conversation_id, seq: m.seq }, signal)
-            continue
-          }
           const task = new Task(opts, m, got.conversations?.find((c) => c.conversation_id === m.conversation_id))
           tasks.set(m.conversation_id, task)
           report()
@@ -106,6 +101,9 @@ const UPLOAD_TIMEOUT = 5 * 60_000
 const UPLOAD_TRIES = 3
 /** 帮外人做事用的文件夹。和主人的分开，免得留下的文件影响主人以后的任务 */
 const GUESTS = 'guests'
+
+/** 陪外人聊天时用的：什么都不批，也不显示进度 */
+const DENY_ALL: Host = { session() {}, step() {}, approve: async () => 'deny', ask: async () => undefined }
 
 /** need：要主人点头才能接着做的事 */
 type Outcome = { text: string; attached: OutFile[]; need?: string }
@@ -221,9 +219,12 @@ class Task implements Host {
   private async chat(): Promise<Outcome> {
     const { bot, im, engine } = this.opts
     const { m } = this
-    const answer = await engine.chat!({ prompt: await prompt(im, m, undefined), instructions: chatInstructions(bot.name, m, this.room), signal: this.abort.signal })
+    const turn = { prompt: await prompt(im, m, undefined), instructions: chatInstructions(bot.name, m, this.room), signal: this.abort.signal }
+    const answer = engine.chat ? await engine.chat(turn) : await inEmptyFolder((cwd) => engine.run({ ...turn, cwd }, DENY_ALL))
     const need = answer.match(NEED)?.[1]
     if (!need) return { text: answer, attached: [] }
+    // 单聊里没有主人，没法问
+    if (m.conversation_kind === 'direct') return { text: answer.replace(NEED, '').trim() || '这个要看我主人电脑上的东西，我在这里做不了。', attached: [] }
     return { text: answer.replace(NEED, '').trim() || '这个要看我主人电脑上的东西，等他点头。', attached: [], need }
   }
 
@@ -389,6 +390,15 @@ class Task implements Host {
       // 第一次更新：如果上次没做完就退出了，清掉那次的进度
       restart: !this.messageId,
     }
+  }
+}
+
+async function inEmptyFolder<T>(use: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-im-chat-'))
+  try {
+    return await use(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
 

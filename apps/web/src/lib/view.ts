@@ -143,6 +143,10 @@ export const NOTIFY_MODES: Record<NotifyMode, { label: string; hint: string }> =
 export const deafTo = (conv: ConversationSummary, me: string) =>
   conv.members.filter((m) => isClosed(conv, m) && isOutsider({ id: me }, m))
 
-/** 外人找不到它：只听主人的，或者要先问主人、主人却不在这个会话里 */
+/** 是别人的 Bot 时，它的主人叫什么 */
+export const ownerOf = (m: Member | undefined, me: string) =>
+  m?.kind === 'agent' && m.ownerId && m.ownerId !== me ? m.ownerName ?? '别人' : undefined
+
+/** 外人找不到它：只听主人的、没开放单聊，或者要先问主人、主人却不在这个会话里 */
 export const isClosed = (conv: ConversationSummary, m: Member) =>
-  m.kind === 'agent' && (m.access === 'owner' || (m.access === 'ask' && !conv.members.some((x) => x.id === m.ownerId)))
+  m.kind === 'agent' && ((conv.kind === 'direct' && !m.allowDirect) || m.access === 'owner' || (m.access === 'ask' && !conv.members.some((x) => x.id === m.ownerId)))

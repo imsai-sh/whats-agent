@@ -33,4 +33,18 @@ describe('数据库迁移', () => {
     expect((await alice.conversations()).find((c) => c.id === kept)!.members.map((m) => m.id).sort()).toEqual([alice.id, bob.id].sort())
     await expect(db.run("INSERT INTO users (id, username, display_name, created_at) VALUES ('x', 'x', 'x', 1)")).rejects.toThrow(/users_can_login/)
   })
+
+  it('015 DSH 改用全名，主人自己起的名字和别家的不动', async () => {
+    const { db } = t.app
+    const alice = await t.human('Alice')
+    const names = ['DSH', 'DSH · Mac mini', 'DSH 2', '我的 DSH', 'DSHell']
+    const bots = []
+    for (const name of names) bots.push(await alice.bot('dsh', { name }))
+    const other = await alice.bot('codex', { name: 'DSH · 测试' })
+    const sql = await readFile(new URL('../migrations/015_agent_direct.sql', import.meta.url), 'utf8')
+    await db.tx((tx) => tx.run(sql.replace('ADD COLUMN', 'ADD COLUMN IF NOT EXISTS')))
+    const name = async (id: string) => (await db.one('SELECT name FROM agents WHERE id = $1', [id]))!.name
+    expect(await Promise.all(bots.map((b) => name(b.id)))).toEqual(['DeepSeek Harness', 'DeepSeek Harness · Mac mini', 'DeepSeek Harness 2', '我的 DSH', 'DSHell'])
+    expect(await name(other.id)).toBe('DSH · 测试')
+  })
 })

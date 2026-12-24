@@ -86,6 +86,8 @@ struct ConversationRow: View {
                     if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine {
                         // 预览再长也不能把它挤掉
                         MachineTag(name: machine).layoutPriority(1)
+                    } else if let bot = c.other(than: store.me.id), bot.owner(besides: store.me.id) != nil {
+                        BotTag(member: bot, me: store.me.id).layoutPriority(1)
                     }
                     preview(last)
                     Spacer(minLength: 0)

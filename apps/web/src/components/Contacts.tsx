@@ -1,24 +1,24 @@
-import { useState, type ReactNode } from 'react'
-import { isBridge } from '@agent-im/protocol'
+import { useEffect, useState, type ReactNode } from 'react'
+import { isBridge, type AgentInfo } from '@agent-im/protocol'
 import type { ChatClient } from '../lib/client.ts'
 import { groupRows, type ListItem } from '../lib/conversationList.ts'
 import type { FoundAgent } from '../lib/desktop.ts'
-import { NOTIFY_MODES, useClientState } from '../lib/view.ts'
+import { NOTIFY_MODES, ownerOf, useClientState } from '../lib/view.ts'
 import { AccessSettings } from './Access.tsx'
 import { Avatar, BotTag, VENDOR_LABEL } from './Avatar.tsx'
 import { localHint, LocalAccess, LocalSwitch } from './Connect.tsx'
 import { MachineAgents, MachineSettings } from './Machines.tsx'
 import { RequestRows } from './Dialogs.tsx'
 import { Icon, MachineTag } from './ui.tsx'
-import { Badge } from './Workspace.tsx'
+import { Badge, type OpenTarget } from './Workspace.tsx'
 
 /** 通讯录里「入群申请」这一项的选中值 */
 export const REQUESTS = 'requests'
 
 function RowAvatar({ row, size }: { row: ListItem; size: number }) {
   const group = row.conversation?.kind === 'group' ? row.conversation : undefined
-  return <Avatar name={row.name} id={row.id} size={size} avatar={row.avatar} vendor={row.bot?.vendor} online={row.bot?.online}
-    kind={row.bot ? 'agent' : group ? 'group' : 'human'} members={group?.members} />
+  return <Avatar name={row.name} id={row.id} size={size} avatar={row.avatar} vendor={(row.bot ?? row.theirs)?.vendor} online={(row.bot ?? row.theirs)?.online}
+    kind={row.bot || row.theirs ? 'agent' : group ? 'group' : 'human'} members={group?.members} />
 }
 
 export function ContactList({ client, rows, localAgents = [], busy, selected, requests, onSelect, onAttach, onError }: {
@@ -87,9 +87,33 @@ export function ContactList({ client, rows, localAgents = [], busy, selected, re
               <MachineTag name={row.bot?.machine} />
             </span>
             {row.bot?.setupPending ? <span className="todo">待配置</span> : row.bot && <BotTag name={row.name} vendor={row.bot.vendor} />}
+            {row.theirs && <BotTag name={row.name} owner={ownerOf(row.theirs, client.me.id)} />}
           </button>
         ))))}
     </>
+  )
+}
+
+/** 联系人开放了单聊的 Bot */
+function TheirBots({ client, userId, busy, onOpen }: { client: ChatClient; userId: string; busy: boolean; onOpen: (row: OpenTarget) => void }) {
+  const [bots, setBots] = useState<AgentInfo[]>([])
+  useEffect(() => {
+    let current = true
+    client.userAgents(userId).then((list) => current && setBots(list.filter((a) => a.allowDirect)), () => {})
+    return () => { current = false }
+  }, [client, userId])
+  if (!bots.length) return null
+  return (
+    <section className="access">
+      <h4>TA 的 Bot</h4>
+      {bots.map((b) => (
+        <div key={b.id} className="member">
+          <Avatar name={b.name} id={b.id} kind="agent" vendor={b.vendor} size={36} />
+          <span className="row-main">{b.name}</span>
+          <button className="btn ghost small" disabled={busy} onClick={() => onOpen({ id: b.id, kind: 'agent' })}>发消息</button>
+        </div>
+      ))}
+    </section>
   )
 }
 
@@ -99,7 +123,7 @@ export function ContactPane({ client, row, busy, onBack, onOpen, onSettings }: {
   row?: ListItem
   busy: boolean
   onBack: () => void
-  onOpen: (row: ListItem) => void
+  onOpen: (row: OpenTarget) => void
   onSettings: (id: string) => void
 }) {
   const state = useClientState(client)
@@ -122,10 +146,11 @@ export function ContactPane({ client, row, busy, onBack, onOpen, onSettings }: {
             <RowAvatar row={row} size={72} />
             <div className="row-main">
               <h2>{row.name}</h2>
-              <div className="row-sub">{bot ? '我的 Bot' : group ? '群聊' : '联系人'}</div>
+              <div className="row-sub">{bot ? '我的 Bot' : row.theirs ? `${ownerOf(row.theirs, client.me.id)} 的 Bot` : group ? '群聊' : '联系人'}</div>
             </div>
           </div>
           <dl>
+            {row.theirs && <><dt>平台</dt><dd>{VENDOR_LABEL[row.theirs.vendor ?? 'custom']}</dd></>}
             {bot && <><dt>平台</dt><dd>{VENDOR_LABEL[bot.vendor] ?? bot.vendor}</dd></>}
             {bot?.machine && <><dt>所在机器</dt><dd><MachineTag name={bot.machine} /></dd></>}
             {bot && <><dt>状态</dt><dd>{bot.setupPending ? '待完成接入' : bot.online ? '在线' : '离线'}</dd></>}
@@ -134,6 +159,7 @@ export function ContactPane({ client, row, busy, onBack, onOpen, onSettings }: {
             {group && <><dt>通知 Bot</dt><dd>{NOTIFY_MODES[group.notifyMode].label}</dd></>}
             {row.sharedGroup && <><dt>来自</dt><dd>群聊「{row.sharedGroup}」</dd></>}
           </dl>
+          {!bot && !row.theirs && !group && <TheirBots key={row.id} client={client} userId={row.id} busy={busy} onOpen={onOpen} />}
           {bot && !bot.setupPending && <AccessSettings client={client} agent={bot} />}
           <div className="profile-actions">
             {bot?.setupPending

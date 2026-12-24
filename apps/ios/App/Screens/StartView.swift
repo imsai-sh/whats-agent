@@ -187,7 +187,7 @@ struct AccessField: View {
             HStack {
                 Text("谁可以找它")
                 Spacer()
-                Picker("谁可以找它", selection: $access) { ForEach(Access.options(vendor)) { Text($0.label).tag($0) } }.labelsHidden()
+                Picker("谁可以找它", selection: $access) { ForEach(Access.allCases) { Text($0.label).tag($0) } }.labelsHidden()
             }
             Text(access.hint(vendor)).font(.footnote).foregroundStyle(Theme.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16).card()
@@ -207,7 +207,7 @@ struct AccessSettings: View {
                 Text("谁可以找它").font(.headline)
                 Text("包括群里的其他人，和他们的 Agent。").font(.footnote).foregroundStyle(Theme.secondary)
             }
-            ForEach(Access.options(v)) { a in
+            ForEach(Access.allCases) { a in
                 let on = agent.whoCanReach == a
                 Button { if !on { runner.run { try await store.setAccess(agent.id, a) } } } label: {
                     HStack(alignment: .top, spacing: 12) {
@@ -220,6 +220,14 @@ struct AccessSettings: View {
                     }.contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
+            Divider()
+            let open = agent.whoCanReach == .all
+            Toggle(isOn: Binding(get: { agent.allowDirect == true }, set: { on in runner.run { try await store.setAllowDirect(agent.id, on) } })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("允许别人单聊")
+                    Text(open ? "别人可以直接给它发消息，会用掉你的额度。你看不到他们聊了什么。" : "先选「群里的人都可以」才能打开。").font(.footnote).foregroundStyle(Theme.secondary)
+                }
+            }.tint(Theme.green).disabled(!open)
             ErrorText(text: runner.error)
         }
         .disabled(runner.busy).padding(16).card().sensoryFeedback(.selection, trigger: agent.access)
@@ -240,7 +248,7 @@ struct UnreachedNote: View {
         let others = bots.filter { !mine.contains($0) }
         if !bots.isEmpty {
             VStack(alignment: m.senderId == store.me.id ? .trailing : .leading, spacing: 5) {
-                if !others.isEmpty { Text("\(others.map(\.name).joined(separator: "、")) 只听主人的，没有收到这条") }
+                if !others.isEmpty { Text("\(others.map(\.name).joined(separator: "、")) \(conversation.isGroup ? "只听主人的，" : "的主人关掉了单聊，它")没有收到这条") }
                 ForEach(mine) { x in
                     HStack(spacing: 8) {
                         Text("\(x.name) 只听你的，没有收到这条")

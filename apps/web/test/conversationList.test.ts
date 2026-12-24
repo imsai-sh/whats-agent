@@ -35,6 +35,15 @@ test('保留同名群聊和不同账号的同名联系人，不列出自己或�
   assert.equal(listItems(state, me.id, '小明').length, 2)
 })
 
+test('和别人的 Bot 单聊过才列出来，单独成组，按产品名也能搜到', () => {
+  const other: Member = { id: 'other', kind: 'agent', name: '助手', ownerId: contact.id, ownerName: contact.name, vendor: 'codex' }
+  const state = { agents: [bot], conversations: [conversation('d', 5, 'direct', other)] }
+  const rows = listItems(state, me.id)
+  assert.equal(rows.find(row => row.id === 'other')?.theirs, other)
+  assert.deepEqual(groupRows(rows).map(g => [g.label, g.rows.map(r => r.id)]), [['我的 Bot', [bot.id]], ['别人的 Bot', ['other']]])
+  assert.deepEqual(listItems(state, me.id, 'codex').map(row => row.id), ['other'])
+})
+
 test('同群联系人和搜索结果复用最新私聊，清空搜索后不保留陌生人', () => {
   const group = conversation('g', 3, 'group', contact)
   const direct = conversation('d', 5, 'direct', contact)
