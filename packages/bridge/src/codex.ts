@@ -40,11 +40,15 @@ export const codex: Engine = {
         if (method === 'item/started' || method === 'item/completed') {
           const item = params.item as Item
           if (item.type === 'agentMessage') {
-            if (method === 'item/completed' && item.phase !== 'commentary') answer = item.text
+            if (method !== 'item/completed') return
+            if (item.phase === 'commentary') host.say?.(item.text)
+            else answer = item.text
             return
           }
           const label = describe(item, turn.cwd)
           if (!label) return
+          // 有的模型不标 commentary：后面还有动作，就不是最后的回答
+          if (answer) host.say?.(answer)
           if (item.type === 'fileChange') files.set(item.id, label)
           const status = method === 'item/started' ? 'running' : 'status' in item && ['failed', 'declined'].includes(item.status) ? 'failed' : 'done'
           const text = item.type !== 'commandExecution' ? '' : status === 'failed' ? failure(unwrap(item.command), item.aggregatedOutput ?? '') : unwrap(item.command)
@@ -62,10 +66,9 @@ export const codex: Engine = {
         const options = {
           cwd: turn.cwd,
           developerInstructions: turn.instructions,
-          // 自己的文件夹里随便改，出了文件夹或要联网就来问主人。这里写死，不受主人平时更宽松的设置影响，
+          // 受限时，自己的文件夹里随便改，出了文件夹或要联网就来问主人。两种都写死，不受主人平时的设置影响，
           // 只有他在 ~/.codex/rules 里设过总是允许的命令仍然不问
-          sandbox: 'workspace-write',
-          approvalPolicy: 'on-request',
+          ...(turn.full ? { sandbox: 'danger-full-access', approvalPolicy: 'never' } : { sandbox: 'workspace-write', approvalPolicy: 'on-request' }),
           approvalsReviewer: 'user',
         }
         const start = () => rpc.request('thread/start', options)

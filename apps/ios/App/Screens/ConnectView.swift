@@ -182,7 +182,7 @@ private struct ConnectFlow: View {
         switch stage {
         case .intro:
             switch vendor.setup {
-            case .desktop: "它在你的电脑上读写文件、运行命令，你在手机上说话和批准。默认只听你的，接好后可以改。"
+            case .desktop: "它在你的电脑上读写文件、运行命令，你在手机上说话就行。默认只听你的，接好后可以改。"
             case .gateway: "把一段话发给它，它会在自己的主机上装好插件。"
             case .manual: "它不能自己添加连接器，要在电脑版里手动填一次。"
             default: "把一段话发给它，它会自己连过来。全程在手机上就行。"

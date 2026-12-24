@@ -3,7 +3,7 @@ import Testing
 @testable import AgentIM
 
 private func message(_ seq: Int, from: String = "a", card: Card? = nil, deliveries: [Delivery]? = nil) -> Message {
-    Message(seq: seq, id: "m\(seq)", conversationId: "c", senderId: from, senderKind: .agent, mentions: [], body: .init(text: "\(seq)"), card: card, createdAt: Double(seq), deliveries: deliveries)
+    Message(seq: seq, id: "m\(seq)", conversationId: "c", senderId: from, senderKind: .agent, mentions: [], body: card == nil ? .init(text: "\(seq)") : nil, card: card, createdAt: Double(seq), deliveries: deliveries)
 }
 
 private func task(_ at: Double, _ status: TaskCard.Status) -> Card {
@@ -38,6 +38,9 @@ struct StoreTests {
         var human = message(5)
         human.senderKind = .human
         #expect(Message.displayOrder(cards + [human, answer(6, of: 2)]).map(\.seq) == [3, 4, 5, 6])
+        // 它自己先回了句「收到」，结果排在后面；别的 Bot 说话不影响
+        #expect(Message.displayOrder(cards + [message(5), answer(6, of: 2)]).map(\.seq) == [3, 4, 5, 6])
+        #expect(Message.displayOrder(cards + [message(5, from: "other"), answer(6, of: 2)]).map(\.seq) == [6, 3, 4, 5])
     }
 
     @Test func 自己发的消息算已读() {

@@ -15,6 +15,8 @@ interface AcpAgent extends Program {
   login: string
   /** 只有它自己知道的注意事项，写进提示词 */
   tip?: string
+  /** 完全访问时换成这样启动 */
+  full: Partial<Pick<Program, 'args' | 'env'>>
   /** 每次启动前现算的参数 */
   extra?(): Promise<string[]>
   /** 它在自己的沙箱里跑命令，只有要出沙箱时才需要问主人 */
@@ -27,6 +29,7 @@ export const antigravity = acp({
   command: 'agy',
   product: 'Antigravity',
   args: ['acp', '--sandbox'],
+  full: { args: ['acp', '--dangerously-skip-permissions'] },
   login: '在终端里运行 agy login 登录',
   tip: '沙箱不让写 .git，所以 git clone、建分支、提交这几种命令直接设 BypassSandbox 运行，不用先在沙箱里试。其他命令都在沙箱里运行，git status 这类只读的也是。',
   // 沙箱目前只在 Mac 上验证过
@@ -39,6 +42,7 @@ export const dsh = acp({
   args: ['acp'],
   // 它只在要出沙箱时来问。这里写死，不受主人平时更宽松的设置影响
   env: { DSH_PERMISSION_MODE: 'workspace-write' },
+  full: { env: { DSH_PERMISSION_MODE: 'danger-full-access' } },
   login: '在终端里运行 dsh web，配好模型账号',
   extra: dshModels,
 })
@@ -84,7 +88,10 @@ export interface Call {
 }
 
 function acp(agent: AcpAgent): Engine {
-  const start = async (cwd: string, peer?: Peer) => Rpc.open({ ...agent, args: [...agent.args, ...((await agent.extra?.()) ?? [])] }, cwd, peer)
+  const start = async (cwd: string, full = false, peer?: Peer) => {
+    const program = full ? { ...agent, ...agent.full } : agent
+    return Rpc.open({ ...program, args: [...program.args, ...((await agent.extra?.()) ?? [])] }, cwd, peer)
+  }
   const open = async (rpc: Rpc) => {
     await rpc.request('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: CLIENT })
   }
@@ -105,7 +112,7 @@ function acp(agent: AcpAgent): Engine {
       let sessionId = ''
       let kept = false
 
-      const rpc = await start(turn.cwd, {
+      const rpc = await start(turn.cwd, turn.full, {
         notify(method, params) {
           if (method !== 'session/update') return
           const { update } = params
@@ -120,6 +127,8 @@ function acp(agent: AcpAgent): Engine {
             speaking = id
             answer += update.content.text
           } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+            // 后面还有动作，说明这句不是最后的回答
+            if (speaking !== undefined && answer) host.say?.(answer)
             speaking = undefined
             const step = toStep(merge(update), turn.cwd)
             if (step) host.step(step)
@@ -128,7 +137,7 @@ function acp(agent: AcpAgent): Engine {
         async request(method, params) {
           if (method !== 'session/request_permission') throw new Error(`WhatsAgent 不支持 ${method}`)
           const call = merge(params.toolCall)
-          const ok = isAllowed(call, turn.cwd, agent.sandboxed) || (await ask(host, call, turn.cwd))
+          const ok = turn.full || isAllowed(call, turn.cwd, agent.sandboxed) || (await ask(host, call, turn.cwd))
           // 有的 Agent 被拒绝后不再说话，这时用这句当回答
           if (!ok) answer = `没有做「${label(call, turn.cwd)}」，因为你拒绝了。`
           const option = params.options.find((o: { kind: string }) => o.kind === (ok ? 'allow_once' : 'reject_once'))
@@ -148,7 +157,7 @@ function acp(agent: AcpAgent): Engine {
             // 每一步都先来问我们，由上面的规则决定要不要打扰主人
             const { currentModeId, availableModes = [] } = session.modes ?? {}
             if (currentModeId !== 'default' && availableModes.some((m: { id: string }) => m.id === 'default')) await rpc.request('session/set_mode', { sessionId, modeId: 'default' })
-            const rules = [turn.instructions, agent.tip, `被拒绝时：${DENIED}`].filter(Boolean).join('\n')
+            const rules = [turn.instructions, ...(turn.full ? [] : [agent.tip, `被拒绝时：${DENIED}`])].filter(Boolean).join('\n')
             const { stopReason } = await rpc.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: `<规则>\n${rules}\n</规则>\n\n${turn.prompt}` }] })
             if (stopReason === 'refusal') throw new Error('它拒绝回答这个问题')
             return answer

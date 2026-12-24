@@ -90,7 +90,7 @@ export function ConnectAgentDialog({ client, onClose, onConnected }: {
       return (
         <>
           <p className="hint">
-            让你电脑上的 {label} 进群：在手机上 @ 它，它就在电脑上开始干活，进度实时显示在群里{vendor === 'workbuddy' ? '' : '，敏感操作会先请你批准'}。
+            让你电脑上的 {label} 进群：在手机上 @ 它，它就在电脑上开始干活，进度实时显示在群里。
           </p>
           <p className="hint small">
             {desktopOutdated ? '桌面版太旧了，更新后才能接入。' : '装好桌面版，用同一个账号登录，它会自动找到你电脑上的 Agent，打开开关就能用。'}接好后默认只听你的，在 Bot 设置里可以改成让别人也能找它。

@@ -66,8 +66,10 @@ it('新会话打开沙箱，进度只在变化时更新，回答取最后一段'
     { content: [ls, tool('2', 'pending', { title: 'Write /半截', summary: '/半截' }), tool('3', 'completed', { kind: 'edit', title: 'Write', locations: [{ path: join(root, 'config/user-123/MEMORY.md') }] })] },
     { state: 'completed', content: [{ type: 'text', text: '我先看看' }, ls, tool('2', 'completed', { kind: 'edit', title: 'Write', locations: [{ path: join(root, 'a.txt') }] }), { type: 'text', text: '做完了' }] },
   ])
-  const r = go(d)
+  const said = new Set<string>()
+  const r = go(d, {}, { say: (text) => said.add(text) })
   expect(await r.answer).toBe('做完了')
+  expect([...said]).toEqual(['我先看看'])
   // 它自己的记忆文件不显示，路径里有账号编号
   expect(r.steps).toEqual(['running 运行 npm test', 'done 运行 npm test', 'done 修改 a.txt'])
   expect(d.calls[0]).toEqual(['create', { cwd: root, title: 'WhatsAgent', permissionMode: 'bypassPermissions', useSandboxCLI: true }])
@@ -75,17 +77,28 @@ it('新会话打开沙箱，进度只在变化时更新，回答取最后一段'
   expect(d.calls.at(-1)).toEqual(['close'])
 })
 
-it('接着之前的会话；被改成完全访问就改回来；没有沙箱的不接着用，也不开始', async () => {
+it('接着之前的会话，权限不对就切过来；这次要沙箱而它没有的才新建；打不开沙箱就不开始', async () => {
   const done = [{ state: 'completed', content: [{ type: 'text', text: '好' }] }]
   const at = (configManager: object, info = {}) => ({ old: { info: { id: 'old', ...info }, configManager } })
-  const used = async (known: Record<string, object>) => {
+  const used = async (known: Record<string, object>, full = false) => {
     const d = desktop(done, known)
-    await go(d, { sessionId: 'old' }).answer
-    return d.calls.map(([m, id]) => (m === 'create' ? m : `${m} ${id ?? ''}`.trim()))
+    await go(d, { sessionId: 'old', full }).answer
+    return d.calls.map(([m, id, mode]) => (m === 'create' ? m : m === 'configSetPermissionMode' ? `${id} 改成 ${mode}` : `${m} ${id ?? ''}`.trim()))
   }
   expect(await used(at({ useSandboxCLI: true, permissionMode: 'bypassPermissions' }))).toEqual(['get old', 'sendPrompt old', 'close'])
-  expect(await used(at({ useSandboxCLI: true, permissionMode: 'fullAccess' }))).toEqual(['get old', 'configSetPermissionMode old', 'sendPrompt old', 'close'])
+  expect(await used(at({ useSandboxCLI: true, permissionMode: 'fullAccess' }))).toEqual(['get old', 'old 改成 bypassPermissions', 'sendPrompt old', 'close'])
   for (const known of [{}, at({}), at({ useSandboxCLI: true }, { lifecycle: 'archived' })]) expect(await used(known)).toEqual(['get old', 'create', 'sendPrompt new', 'close'])
+
+  // 完全访问：新会话不开沙箱，也不要求它先问。以前沙箱里的会话接着用，上下文还在
+  for (const useSandboxCLI of [true, false]) {
+    expect(await used(at({ useSandboxCLI, permissionMode: 'fullAccess' }), true)).toEqual(['get old', 'sendPrompt old', 'close'])
+    expect(await used(at({ useSandboxCLI, permissionMode: 'bypassPermissions' }), true)).toEqual(['get old', 'old 改成 fullAccess', 'sendPrompt old', 'close'])
+  }
+  expect(await used({}, true)).toEqual(['get old', 'create', 'sendPrompt new', 'close'])
+  const open = desktop(done, {}, false)
+  await go(open, { full: true }).answer
+  expect(open.calls[0]).toEqual(['create', { cwd: root, title: 'WhatsAgent', permissionMode: 'fullAccess', useSandboxCLI: false }])
+  expect(open.calls.find(([m]) => m === 'sendPrompt')![2][0].text).toContain('从现在起作废')
 
   const d = desktop(done, {}, false)
   await expect(go(d).answer).rejects.toThrow('没有打开沙箱')
@@ -97,9 +110,9 @@ it('提问和审批交给主人：选了什么就回什么，只允许这一次�
   const permission = { id: 'a', category: 'question', questions: [{ id: 'q_0', question: '运行 npm i -g x？', options: [{ label: '允许' }, { label: '拒绝' }] }] }
   const approval = { id: 'p', title: '运行 git push', options: [{ optionId: 'allow_always' }, { optionId: 'allow_once' }, { optionId: 'reject' }] }
   const asked: string[] = []
-  const reply = async (pending: object, host: Partial<Host>) => {
+  const reply = async (pending: object, host: Partial<Host>, full = false) => {
     const d = desktop([{ pending }, { pending }, { state: 'completed', content: [{ type: 'text', text: '好' }] }])
-    await go(d, {}, host).answer
+    await go(d, { full }, host).answer
     return d.calls.filter(([m]) => m.endsWith('Pending'))
   }
   expect(await reply(question, { ask: async (q) => (asked.push(q.title), '1') })).toEqual([['resolvePending', 'new', 'q', { optionId: 'allow', answers: { q_0: '蓝色' } }]])
@@ -108,6 +121,9 @@ it('提问和审批交给主人：选了什么就回什么，只允许这一次�
   expect(await reply(question, {})).toEqual([['rejectPending', 'new', 'q']])
   expect(await reply(approval, { approve: async (t) => (asked.push(t), 'once') })).toEqual([['resolvePending', 'new', 'p', { optionId: 'allow_once' }]])
   expect(await reply(approval, {})).toEqual([['rejectPending', 'new', 'p']])
+  // 完全访问：审批不打扰主人，选择题还是问
+  expect(await reply(approval, {}, true)).toEqual([['resolvePending', 'new', 'p', { optionId: 'allow_once' }]])
+  expect(await reply(question, {}, true)).toEqual([['rejectPending', 'new', 'q']])
   expect(asked).toEqual(['红色还是蓝色？', '运行 npm i -g x？', '允许 WorkBuddy 继续：运行 git push？'])
 })
 

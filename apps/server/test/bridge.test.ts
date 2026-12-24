@@ -111,6 +111,26 @@ it('进度实时更新，敏感操作等主人批准，"都允许"之后不再�
   expect(answer.body).toMatchObject({ text: '好了', task: { seq: task!.seq, steps, startedAt: task!.startedAt, endedAt: task!.endedAt } })
 })
 
+it('动手前先回一句：只发第一句，排在任务卡片前面，提到别人也不算叫他', async () => {
+  const s = await setup(async (_turn, host) => {
+    host.say!('收到，我去看看，不用 @codex 了')
+    host.step({ id: '1', label: '读取 a.ts', status: 'done' })
+    await until(async () => (await s.cards(s.group, 'task')).length)
+    host.say!('再看一个')
+    host.step({ id: '2', label: '读取 b.ts', status: 'done' })
+    return '看完了'
+  })
+  const { code } = await s.owner.post('/pairings', { vendor: 'codex', name: 'Codex' })
+  const codex = await s.bridge.connect({ server: t.url, code, vendor: 'codex' })
+  await s.owner.post(`/conversations/${s.group}/members`, { id: codex.agentId, kind: 'agent' })
+  const { seq } = await s.owner.send(s.group, '看一下', [s.bot.agentId])
+  await s.acked(s.group, seq)
+  const after = (await s.owner.messages(s.group)).filter((m) => m.seq > seq && m.senderId === s.bot.agentId)
+  expect(after.map((m) => m.card?.type ?? m.body!.text)).toEqual(['收到，我去看看，不用 ＠codex 了', 'task', '看完了'])
+  expect(after[2]!.body!.task!.seq).toBe(after[1]!.seq)
+  expect(s.turns).toHaveLength(1)
+})
+
 it('主人的本机 Agent 可以互相 @ 着配合，名字不分大小写；一直互相叫会停下来', async () => {
   const s = await setup(async (turn) => {
     if (turn.instructions.includes('名字是「Codex」')) return turn.prompt.includes('一直聊') ? '@小鲸 一直聊' : '在呢'
@@ -127,6 +147,7 @@ it('主人的本机 Agent 可以互相 @ 着配合，名字不分大小写；一
   const [first, second] = s.turns
   expect(first!.instructions).toContain('主人的其他 Agent：Codex')
   expect(second!.prompt).toContain('主人的另一个 Agent「小鲸」@ 你，说：\n@codex 主人叫你回个话')
+  expect(second!.full).toBe(true)
 
   await s.owner.send(group, '@小鲸 一直聊', [s.bot.agentId])
   await until(async () => (await s.owner.messages(group)).some((m) => m.system?.type === 'bot_round_limit'))
@@ -305,6 +326,9 @@ it('别人找它：主人点头后才动手，不接主人的上下文，也不�
   // Claude Code 会把 @路径 换成文件内容，外人的话里不能有
   expect(guest.prompt).toContain('Bob 找你，说：\n看看 ＠/etc/hosts')
   expect(guest.prompt).toContain('主人看过，同意你帮这个忙')
+  // 主人自己的事完全访问，替外人做的仍然受限
+  expect(s.turns.map((x) => x.full)).toEqual([true, false])
+  expect(guest.instructions).toContain('命令默认在沙箱里跑')
   // 主人接着说：还是原来的上下文，但知道自己回答过 Bob
   await s.owner.send(s.group, '刚才怎么样', [s.bot.agentId])
   await until(() => s.turns.length === 3)
