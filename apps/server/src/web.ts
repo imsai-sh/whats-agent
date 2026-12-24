@@ -465,7 +465,7 @@ const LOGOS = {
 /** 桌面版窗口里显示的等待页。自动点一次链接，桌面版会交给系统浏览器打开 */
 function browserPage(id: ProviderId, url: string, next: string) {
   return page(
-    { title: '登录' },
+    { title: '登录', bare: true },
     html`<div class="card login-card">
       <h1>在浏览器里继续</h1>
       <p>已经打开浏览器。用 ${PROVIDERS[id].name} 账号登录后，会自动回到这里。</p>
@@ -481,7 +481,7 @@ function loginPage({ next, email, challenge, error }: LoginForm, canSend: boolea
   const hidden = html`<input type="hidden" name="next" value="${next}" />`
   const alert = error ? html`<div class="err" role="alert">${error}</div>` : ''
   return page(
-    { title: '登录' },
+    { title: '登录', bare: true },
     challenge
       ? html`<div class="card login-card">
           <h1>邮箱登录</h1>
@@ -508,16 +508,11 @@ function loginPage({ next, email, challenge, error }: LoginForm, canSend: boolea
           </form>
         </div>`
       : providers.length
-        ? html`<div class="card login-card">
-            <h1>登录</h1>
-            ${alert}
-            <p>没有账号会自动创建。换设备登录同一个账号，聊天记录都在。</p>
-            ${providers.map((id) => html`<a class="provider ${id}" href="/login/${id}?next=${encodeURIComponent(next)}">${LOGOS[id]}通过 ${PROVIDERS[id].name} 继续</a>`)}
-          </div>`
+        ? html`${alert}
+            ${providers.map((id) => html`<a class="provider ${id}" href="/login/${id}?next=${encodeURIComponent(next)}">${LOGOS[id]}通过 ${PROVIDERS[id].name} 继续</a>`)}`
         : html`<div class="card login-card">
             <h1>邮箱登录</h1>
             ${alert}
-            <p>没有账号会自动创建。换设备登录同一个账号，聊天记录都在。</p>
             <form method="post" action="/login/code">
               ${hidden}
               <label for="email">邮箱地址</label>
