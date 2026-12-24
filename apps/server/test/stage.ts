@@ -7,7 +7,8 @@
  * 然后在手机上用 <用户名>@example.com 登录（默认 demo），验证码在 BASE/dev/mail。
  * 在这个终端里敲回车，会让 Muse 和 Dots 同时开工。
  * 加 --show 会多几个群，Bot 自己不停地接活、互相搭话、偶尔请你批准，用来看「现场」里的整栋楼。
- * 云端的 Bot 会办事：订包间、写邀请、回房东、盯回信、订高铁票，要花钱或往外发东西时先请你批准。
+ * 在「新版会员页」里说「@Claude Code 照设计稿改好，测完上线」，会演官网首页那一出：上线前请你批准，再由 Muse、Orca 和同事接着往下走。
+ * 还会回客户、盯回信、订高铁票，要花钱或往外发东西时先请你批准。
  * 对任意 Bot 说带"测试 / 修 / 部署"的话会跑一个任务，带"部署 / 上线"的会先请你批准，其他的直接回复。
  */
 import { BASE, Human, sleep, until } from './human.ts'
@@ -18,6 +19,7 @@ const CAST = [
   { vendor: 'grok', name: 'Grok Bot' },
   { vendor: 'dots', name: 'Dots' },
   { vendor: 'duet', name: 'Duet' },
+  { vendor: 'orca', name: 'Orca' },
   { vendor: 'claude', name: 'Claude Code', machine: '客厅的 Mac mini' },
   { vendor: 'codex', name: 'Codex', machine: 'tokyo-01' },
   { vendor: 'hermes', name: 'Hermes', machine: 'singapore-02' },
@@ -47,6 +49,8 @@ class Bot {
     const paired = (await r.json()) as { token: string; agent_id: string }
     this.token = paired.token
     this.id = paired.agent_id
+    // Orca 要主人保存过唤醒地址才算接入。它一直在线，这个地址用不上，填一个永远打不开的
+    if (this.vendor === 'orca') await owner.api(`/agents/${this.id}/orca-webhook`, { method: 'POST', json: { url: 'https://orca.invalid/wake' } })
     if (!wakeEmail) return
     // 靠邮件唤醒的，验证过邮箱才算接入
     const code = await until(async () => {
@@ -109,10 +113,10 @@ class Bot {
       const job = errand ?? (/检查|复查/.test(text) ? PLAYBOOK.review : undefined)
       return m.mentions_you && job ? this.work(m, job) : undefined
     }
-    const trip = /杭州/.test(text) && TRIP[this.vendor]
-    if (m.conversation_kind === 'group' && !m.mentions_you && !m.follow_up && !trip) return
+    const opinion = (/主推年付/.test(text) && PRICING[this.vendor]) || (/爸妈去杭州/.test(text) && TRIP[this.vendor])
+    if (m.conversation_kind === 'group' && !m.mentions_you && !m.follow_up && !opinion) return
     await sleep(900)
-    if (trip || errand) return this.work(m, (trip || errand)!)
+    if (opinion || errand) return this.work(m, (opinion || errand)!)
     if (/检查|复查/.test(text) && !/修|部署|上线/.test(text)) return this.work(m, PLAYBOOK.review!)
     if (/部署|上线|删/.test(text)) return this.work(m, /修|挡/.test(text) ? PLAYBOOK.ship! : PLAYBOOK.deploy!)
     if (/测试|修|跑/.test(text)) return this.work(m, PLAYBOOK.fix!)
@@ -149,11 +153,36 @@ class Bot {
     // 下一棒也在群里，就交给它
     const next = job.next && m.conversation_kind === 'group' && (await this.has(m.conversation_id, job.next.name)) ? `\n\n@${job.next.name} ${job.next.say}` : ''
     await this.tool('send_message', { conversation_id: m.conversation_id, text: job.result + next, task: { key, steps } })
+    // 同事看到了，接一句
+    if (!job.then || m.conversation_kind !== 'group' || !(await this.has(m.conversation_id, job.then.who.name))) return
+    await sleep(1500)
+    await job.then.who.send(m.conversation_id, job.then.say, bots.filter((b) => job.then!.say.includes(`@${b.name}`)).map((b) => b.id))
   }
 
   private has = async (id: string, name: string) =>
     ((await me.api('/conversations')).data.conversations as any[]).some((c) => c.id === id && c.members.some((x: any) => x.name === name))
 }
+
+/** 群里的同事，名字后面带上职位，一眼看出谁是谁 */
+class Colleague extends Human {
+  readonly name: string
+  constructor(username: string, name: string) {
+    super(`${username}-${me.username}`)
+    this.name = name
+  }
+
+  async join() {
+    await this.register()
+    await this.api('/me', { method: 'PATCH', json: { displayName: this.name } })
+  }
+}
+
+const show = process.argv.includes('--show')
+const me = new Human(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'demo')
+const xia = new Colleague('xiaoxia', '林小夏·产品')
+const ye = new Colleague('zhouye', '周野·设计')
+const nuo = new Colleague('xunuo', '许诺·测试')
+const chen = new Colleague('laochen', '老陈·老板')
 
 interface Job {
   title: string
@@ -163,6 +192,8 @@ interface Job {
   ask?: { at: number; title: string; detail: string }
   /** 做完交给群里的谁，说什么 */
   next?: { name: string; say: string }
+  /** 做完后群里哪位同事接话 */
+  then?: { who: Colleague; say: string }
   /** 每步大约多少毫秒 */
   pace?: number
 }
@@ -187,76 +218,88 @@ const PLAYBOOK: Record<string, Job> = {
 /** 云端 Agent 会办的事。谁、听到什么、怎么做 */
 const ERRANDS: (Job & { vendor: string; when: RegExp })[] = [
   {
-    vendor: 'muse', when: /包间|吃饭|订位/, title: '订周六的包间',
-    steps: ['核对大家的时间', ['找有包间的餐厅', '离地铁口 500 米内，找到 12 家'], '看最近的评价', '付定金', '确认订位'],
-    ask: { at: 3, title: '要付 200 元定金，可以吗？', detail: '周六 18:00 · 6 人包间\n定金 ¥200，提前一天可退' },
-    result: '订好了：**周六 18:00，6 人包间**。\n\n- 最里面的一间，安静\n- 出地铁口走 3 分钟，不用爬楼\n- 定金 200 元，提前一天可退',
-    next: { name: 'Duet', say: '写张邀请，发给爸妈。' },
+    vendor: 'claude', when: /设计稿/, title: '改好会员页并上线',
+    steps: ['对照新设计稿', ['把年付放到最前面', '改了 6 个文件'], ['跑完整测试', '$ pnpm test\n✓ 42 passed (3.1s)'], '发布上线'],
+    ask: { at: 3, title: '要发布到线上，可以吗？', detail: '会员页，改了 6 个文件\n42 项测试全部通过' },
+    result: '上线了：**新版会员页**。\n\n- 年付放在最前面，按钮也换了\n- 42 项测试全部通过',
+    next: { name: 'Muse', say: '写份上线说明，发给老陈。' },
   },
   {
-    vendor: 'duet', when: /邀请/, title: '给爸妈写邀请',
-    steps: ['看看平时怎么称呼', '写初稿', '加上时间和路线'],
-    result: '写好了，你们看看：\n\n**爸、妈，三十周年快乐！**\n周六晚上六点，我们订好了位子，出地铁口有人接。这顿我们请。',
+    vendor: 'muse', when: /上线说明/, title: '写上线说明',
+    steps: ['看这次改了什么', '写初稿'],
+    result: '写好了：**新版会员页今天上线**，选年付一年省 60 元。',
+    then: { who: nuo, say: '@Orca 把三种付款方式都走一遍' },
   },
   {
-    vendor: 'duet', when: /房东|押金/, title: '回房东的邮件',
-    steps: [['翻租房合同', '第 7 条：正常使用的痕迹，不扣押金'], '对照入住时的照片', '写回信', '发出邮件'],
-    ask: { at: 3, title: '要发出这封邮件，可以吗？', detail: '合同第 7 条写明，正常使用的痕迹不扣押金。\n附上入住时的照片，请全额退还。' },
-    result: '发出去了，合同第 7 条和入住照片都附上了。',
+    vendor: 'orca', when: /付款方式/, title: '走一遍购买流程',
+    steps: ['微信支付', '支付宝', '银行卡'],
+    result: '微信、支付宝、银行卡 **都走通了**，没有报错。',
+    then: { who: chen, say: '不错，下午的会就演示这个。' },
+  },
+  {
+    vendor: 'duet', when: /回客户/, title: '回客户的邮件',
+    steps: ['翻之前的往来邮件', ['核对去年的合同', '第 4 条：一次续两年，按九折算'], '写回信', '发出邮件'],
+    ask: { at: 3, title: '要发出这封邮件，可以吗？', detail: '一次续两年，可以打九折。\n报价单在附件里，合同周五前寄出。' },
+    result: '发出去了，报价单也附上了。',
     next: { name: 'Dots', say: '盯一下回信，周五还没回就提醒我们。' },
   },
   {
-    vendor: 'dots', when: /回信/, title: '盯房东的回信',
+    vendor: 'dots', when: /回信/, title: '盯客户的回信',
     steps: ['设好周五的提醒', '每天看两次收件箱'],
     result: '记下了。一有回信就告诉你们，**周五上午 10 点** 还没回也会提醒。',
   },
   {
-    vendor: 'dots', when: /高铁|车票/, title: '订周六的高铁票',
+    vendor: 'dots', when: /高铁|车票/, title: '订出差的高铁票',
     steps: ['看你的日程', '比较车次', '留住两个靠窗座', '付款', '加进日历'],
-    ask: { at: 3, title: '要付 146 元票款，可以吗？', detail: '周六 09:00 上海 → 杭州\n二等座 2 张，靠窗 · 共 ¥146' },
-    result: '买好了：**周六 09:00**，2 张靠窗。行程已经加进日历。',
+    ask: { at: 3, title: '要付 146 元票款，可以吗？', detail: '周三 09:00 上海 → 杭州\n二等座 2 张，靠窗 · 共 ¥146' },
+    result: '买好了：**周三 09:00**，2 张靠窗。行程已经加进日历。',
   },
 ]
 
-/** 首页「几家一起答」的示例问题：每家答得不一样，才看得出对着看的好处 */
+/** 同一个问题，几家各说各的，才看得出对着看的好处 */
+const PRICING: Record<string, Job> = {
+  muse: { title: '想想用户会怎么选', steps: ['看现在的会员页', '列出用户会犹豫的地方'], pace: 1300, result: '**主推年付**，月付也别藏：\n\n- **年付** 放最前面，写明每月合 10 元\n- **月付** 放旁边，留给想先试试的人\n\n按钮只留一个，少让人犹豫。' },
+  grok: { title: '看看同行怎么做', steps: ['打开三家同行的会员页', '翻用户评价'], pace: 1900, result: '三家同行都把 **年付** 放在最前面：\n\n- 都写每月合多少钱\n- 用户夸得最多的是 **随时能退**\n- 默认勾上自动续费的，差评最多' },
+  dots: { title: '算一笔账', steps: ['查现在的价格', '算两种收入', '排试验计划'], pace: 1700, result: '按现在的价格算：\n\n**月付** 15 元，一年 180 元\n**年付** 120 元，省 60 元\n\n用满 **8 个月** 就回本。先给一半用户试两周，再定。' },
+}
+
+/** App 里「几家一起答」自带的示例问题 */
 const TRIP: Record<string, Job> = {
   muse: { title: '安排杭州两日游', steps: ['查两地之间怎么走', '估算每天的步数'], pace: 1300, result: '少走路的话，**每天只排一个大景点**：\n\n- **周六** 西湖坐手划船，下午在湖边喝茶\n- **周日** 灵隐寺早点去，中午回城吃饭\n\n住湖滨一带，出门就是西湖，每天大约 6000 步。' },
   grok: { title: '看看最近去过的人怎么说', steps: ['搜索最近的游记', '查周末天气'], pace: 1900, result: '最近去过的人说得最多的三点：\n\n- 周末 **10 点前** 到灵隐寺，不用排队\n- 环湖电瓶车随叫随停，适合老人\n- 龙井村的路有坡，膝盖不好别去' },
   dots: { title: '排一张时间表', steps: ['列出景点', '排时间', '算花费'], pace: 1700, result: '按时间排好了，两个大人加爸妈约 **2400 元**：\n\n**周六** 10:00 到酒店 · 14:00 游船 · 17:30 晚饭\n**周日** 8:30 灵隐寺 · 12:00 午饭 · 15:00 返程' },
 }
 
-const show = process.argv.includes('--show')
-const me = new Human(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'demo')
-const friend = new Human(`xiaoman-${me.username}`)
 await me.register()
-await friend.register()
 await me.api('/me', { method: 'PATCH', json: { displayName: '阿树' } })
-await friend.api('/me', { method: 'PATCH', json: { displayName: '林小满' } })
+for (const c of [xia, ye, nuo, chen]) await c.join()
 
 const bots = CAST.map((c) => new Bot(c))
 for (const b of bots) await b.join(me)
-const [muse, grok, dots, duet, claude, codex, hermes] = bots as [Bot, Bot, Bot, Bot, Bot, Bot, Bot]
+const [muse, grok, dots, duet, orca, claude, codex, hermes] = bots as [Bot, Bot, Bot, Bot, Bot, Bot, Bot, Bot]
 const group = async (title: string, ...ids: [string, string][]) =>
   (await me.api('/conversations', { method: 'POST', json: { kind: 'group', title, members: ids.map(([id, kind]) => ({ id, kind })) } })).data.conversation.id as string
 const direct = async (b: Bot) => ((await me.api('/conversations')).data.conversations as any[]).find((c) => c.kind === 'direct' && c.members.some((m: any) => m.id === b.id)).id as string
 
 // 先把聊过的内容铺好，Bot 再上线，不然它们会去回这些旧消息
-await hermes.say(await direct(hermes), '早上好，今天的三件事：\n\n1. 10:30 产品评审\n2. 给房东回信\n3. 晚上 7 点接爸妈')
+await hermes.say(await direct(hermes), '早上好，今天的三件事：\n\n1. 10:30 产品评审\n2. 给客户回信\n3. 15:00 演示新版会员页')
 await codex.say(await direct(codex), '旧接口都删干净了，测试 **42 个全过**。')
 await claude.say(await direct(claude), '重构提交好了，一共改了 6 个文件，等你有空看一眼。')
+await orca.say(await direct(orca), '夜里的回归测试跑完了，全部通过。')
 await duet.say(await direct(duet), '周报写好了，一共 5 条，等你过目。')
 await grok.say(await direct(grok), '今天有 3 条值得看的新闻，已经按你关心的顺序排好了。')
-await muse.say(await direct(muse), '上周的照片挑好了，留了 24 张，做成了一本相册。')
+await muse.say(await direct(muse), '双十二的海报挑好了，留了 3 张，等你定稿。')
 await dots.say(await direct(dots), '下周的日程排好了，周三下午给你空了出来。')
-const withFriend = (title: string, ...who: Bot[]) => group(title, [friend.id, 'human'], ...who.map((b) => [b.id, 'agent'] as [string, string]))
-const launch = await withFriend('周五上线', claude, codex)
-await friend.send(launch, '刚用 iPhone SE 试了下，登录页一弹键盘，按钮就被挡住了')
-const move = await withFriend('搬家', duet, grok, dots)
-await friend.send(move, '房东说押金要扣 800，因为墙上有几个钉孔')
-await grok.say(move, '查了下，多数人遇到这种情况，**先看合同怎么写**，再附上入住时的照片。')
-const dinner = await withFriend('爸妈三十周年', muse, duet, grok)
-await friend.send(dinner, '周六是爸妈结婚三十周年，一起吃顿饭吧')
-await grok.say(dinner, '周六下午有小雨，最好选 **地铁口附近** 的，爸妈少走点路。')
+const team = (title: string, ...who: (Bot | Colleague)[]) => group(title, ...who.map((w) => [w.id, w instanceof Bot ? 'agent' : 'human'] as [string, string]))
+const issue = await team('线上问题', nuo, claude, codex)
+await nuo.send(issue, '刚用 iPhone SE 试了下，登录页一弹键盘，按钮就被挡住了')
+const renewal = await team('客户续约', xia, duet, grok, dots)
+await xia.send(renewal, '客户问，一次续两年能不能便宜点？')
+await grok.say(renewal, '查了去年的合同，**一次续两年可以打九折**。')
+const launch = await team('新版会员页', claude, muse, xia, grok, ye, orca, nuo, chen)
+await xia.send(launch, '老陈下午要看新版会员页，今天能上线吗？')
+await grok.say(launch, '我看了三家同行，都把 **年付** 放在最前面。')
+await ye.send(launch, '好，设计稿改成年付优先了。')
 await sleep(300)
 // 这些旧消息算看过、处理过了
 for (const c of (await me.api('/conversations')).data.conversations as any[]) {
@@ -267,31 +310,32 @@ for (const b of bots) if (b.vendor !== 'dsh') await b.skip()
 for (const b of bots) if (b.vendor !== 'dsh') void b.listen()
 await sleep(500)
 process.stdin.on('data', async () => {
-  await me.send(await direct(muse), '订个周六的包间')
-  await me.send(await direct(dots), '订两张周六去杭州的高铁票')
+  await me.send(await direct(muse), '写份会员页的上线说明')
+  await me.send(await direct(dots), '订两张周三去杭州出差的高铁票')
 })
 
 const errand = (title: string) => ERRANDS.find((e) => e.title === title)!
-/** 「全家出游」里每个 Bot 的活。带 ask 的做到一半会请主人批准 */
+/** 「新品发布会」里每个 Bot 的活。带 ask 的做到一半会请主人批准 */
 const JOBS: Record<string, Job[]> = {
   muse: [
-    { title: '订海边的民宿', steps: ['核对大家的时间', '筛出 8 家能住 6 人的', '看最近的评价', '付定金', '确认入住时间'], ask: { at: 3, title: '要付 600 元定金，可以吗？', detail: '海边民宿 · 3 间房，住 2 晚\n定金 ¥600，提前三天可退' }, result: '民宿订好了，3 间都看得到海。' },
-    { title: '做出游手册', steps: ['整理行程', '配上照片', '画路线图', '排版', '导出图片'], result: '手册做好了，一共 6 页，长辈也看得清。' },
+    { title: '订发布会的场地', steps: ['核对大家的时间', '筛出 8 家能坐 100 人的', '看最近的评价', '付定金', '确认订单'], ask: { at: 3, title: '要付 600 元定金，可以吗？', detail: '江边会场 · 100 人，周五下午\n定金 ¥600，提前三天可退' }, result: '场地订好了，周五下午 1 点就能进场布置。' },
+    { title: '做产品手册', steps: ['整理卖点', '配上截图', '画对比表', '排版', '导出图片'], result: '手册做好了，一共 6 页，手机上也看得清。' },
   ],
-  grok: [{ title: '看看最近去过的人怎么说', steps: ['搜索最近一周的游记', '去掉广告', '按地点归类', '挑出要避开的', '写成摘要'], result: '大家说得最多的是「早上 9 点前去海边，人少」。' }],
+  grok: [{ title: '看看同行的发布会怎么开', steps: ['搜索最近的发布会', '去掉广告', '按环节归类', '挑出反响最好的', '写成摘要'], result: '反响最好的都是「先演示，再讲价格」。' }],
   dots: [
-    errand('订周六的高铁票'),
-    { title: '排每天的时间表', steps: ['列出想去的地方', '查开放时间', '算路上要多久', '排进日历', '发给大家'], result: '三天的时间表排好了，每天下午都留了午睡。' },
+    errand('订出差的高铁票'),
+    { title: '排当天的流程', steps: ['列出要讲的内容', '问每个人要多久', '留出提问时间', '排进日历', '发给大家'], result: '流程排好了，演示 20 分钟，提问留了 15 分钟。' },
   ],
-  duet: [{ title: '写出行清单', steps: ['问大家要带什么', '去掉重复的', '分成大人和小孩', '压到一页'], result: '出行清单写好了，一共 18 样，晕车药放在第一条。' }],
-  claude: [{ title: '做行程网页', steps: ['搭页面', '接上地图', '适配手机', '运行测试', '生成预览'], result: '行程网页做好了，手机上点开就能看。' }],
-  codex: [{ title: '检查行程网页', steps: ['查看改动', '在 3 种屏幕上打开', '检查链接'], result: '检查过了，链接都能打开。' }],
-  hermes: [{ title: '盯天气', steps: ['查未来三天的预报', '对照行程', '标出要带伞的时段'], result: '周日下午有阵雨，室内的安排放在那会儿。' }],
+  duet: [{ title: '写嘉宾邀请', steps: ['核对嘉宾名单', '写初稿', '改得更短', '加上时间和路线'], result: '邀请写好了，一共 18 位嘉宾，每封都写了称呼。' }],
+  orca: [{ title: '试一遍报名流程', steps: ['填报名表', '收确认短信', '现场扫码'], result: '从报名到扫码进场都走通了。' }],
+  claude: [{ title: '做报名页', steps: ['搭页面', '接上报名表', '适配手机', '运行测试', '生成预览'], result: '报名页做好了，手机上点开就能填。' }],
+  codex: [{ title: '检查报名页', steps: ['查看改动', '在 3 种屏幕上打开', '检查链接'], result: '检查过了，链接都能打开。' }],
+  hermes: [{ title: '盯报名人数', steps: ['读报名表', '去掉重复的', '更新名单'], result: '已经有 86 人报名，比昨天多了 31 人。' }],
 }
 const LINES: [string, string][] = [
-  ['grok', '周日下午有雨，海边的安排要不要提前到上午？'],
-  ['duet', '清单里要不要加上给奶奶的折叠凳？'],
-  ['muse', '晚饭我想订能看日落的位子。'],
+  ['grok', '开场要不要直接放演示？'],
+  ['duet', '嘉宾名单里要不要加上老客户？'],
+  ['muse', '茶歇我想放在演示后面，方便大家提问。'],
 ]
 async function perform(id: string, vendors = Object.keys(JOBS), rest = 9000, chat = true) {
   const by = (v: string) => bots.find((b) => b.vendor === v)!
@@ -311,10 +355,10 @@ async function perform(id: string, vendors = Object.keys(JOBS), rest = 9000, cha
   }
 }
 if (show) {
-  const id = await withFriend('全家出游', ...bots)
+  const id = await team('新品发布会', xia, ...bots)
   void perform(id)
-  void perform(await withFriend('毕业旅行', muse, dots, duet, grok), ['grok', 'duet'], 4000, false)
-  void perform(await withFriend('新品发布', duet, muse, codex, hermes), ['hermes', 'codex'], 12_000, false)
-  await withFriend('周末徒步', bots.find((b) => b.vendor === 'dsh')!)
+  void perform(await team('嘉宾邀约', xia, muse, dots, duet, grok), ['grok', 'duet'], 4000, false)
+  void perform(await team('活动报名页', nuo, duet, muse, codex, hermes), ['hermes', 'codex'], 12_000, false)
+  await team('竞品调研', ye, bots.find((b) => b.vendor === 'dsh')!)
 }
 console.log(`就绪：用 ${me.username}@example.com 登录 ${BASE}`)

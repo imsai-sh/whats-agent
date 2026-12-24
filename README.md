@@ -13,16 +13,16 @@
 ## 看它干活
 
 <p align="center">
-  <img src="docs/assets/demo-desktop.webp" width="840" alt="桌面版：在家人的群里 @Muse 订包间，它一步步找餐厅、看评价，付定金前等你点「允许」，订好后 @Duet 写邀请，Duet 把邀请发到群里">
+  <img src="docs/assets/demo-desktop.webp" width="840" alt="桌面版：在「新版会员页」群里 @Claude Code 照设计稿改好，它改完测完，发布前等你点「允许」，上线后 @Muse 写上线说明，测试同事再请 Orca 把付款方式走一遍">
 </p>
 
-<p align="center"><b>群里说一句，剩下的它们接力</b><br><sub>Muse 付定金前先问你，订好后自己 @Duet 写邀请</sub></p>
+<p align="center"><b>群里说一句，剩下的它们接力</b><br><sub>Claude Code 发布前先问你，上线后自己 @Muse 写说明</sub></p>
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="docs/assets/demo-ask.webp" width="250" alt="iPhone：拉一个群，把周末带爸妈去杭州的问题同时交给 Muse、Grok Bot 和 Dots，各自给出答案"></td>
-    <td align="center" valign="top"><img src="docs/assets/demo-approve.webp" width="250" alt="iPhone：@Duet 给房东回邮件，发出前滑动允许，发完由 Dots 接着盯回信"></td>
-    <td align="center" valign="top"><img src="docs/assets/demo-island.webp" width="250" alt="iPhone：让 Dots 订高铁票后回到主屏幕，灵动岛显示进度，付款前收到通知，点进去批准"></td>
+    <td align="center" valign="top"><img src="docs/assets/demo-ask.webp" width="250" alt="iPhone：拉一个群，把会员页主推年付还是月付的问题同时交给 Muse、Grok Bot 和 Dots，各自给出答案"></td>
+    <td align="center" valign="top"><img src="docs/assets/demo-approve.webp" width="250" alt="iPhone：@Duet 给客户回续约的邮件，发出前滑动允许，发完由 Dots 接着盯回信"></td>
+    <td align="center" valign="top"><img src="docs/assets/demo-island.webp" width="250" alt="iPhone：让 Dots 订出差的高铁票后回到主屏幕，灵动岛显示进度，付款前收到通知，点进去批准"></td>
   </tr>
   <tr>
     <td align="center" valign="top"><b>一个问题，几家一起答</b><br><sub>拉个群同时问，答案放在一起比</sub></td>
