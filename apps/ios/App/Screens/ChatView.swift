@@ -345,7 +345,11 @@ private struct Opening: View {
                 VStack(spacing: 6) {
                     Text(bot.name).font(.title2.bold())
                     if let machine = store.agent(bot.id)?.machine { MachineTag(name: machine) }
+                    if bot.owner(besides: store.me.id) != nil { BotTag(member: bot, me: store.me.id) }
                     Text(bot.online == true ? "在线，随时可以开始" : "现在离线，上线后会处理你的消息").font(.subheadline).foregroundStyle(Theme.secondary)
+                    if let owner = bot.owner(besides: store.me.id) {
+                        Text("\(owner) 看不到你们的聊天，但 Bot 自己会记得，不要说私密的事。").font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.horizontal, 40)
+                    }
                 }
                 VStack(spacing: 10) {
                     ForEach(Array(Self.ideas(v).enumerated()), id: \.element) { i, line in
@@ -386,6 +390,7 @@ private struct ChatTitle: View {
                 } else {
                     HStack(spacing: 5) {
                         if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine { MachineTag(name: machine) }
+                        if let bot = c.other(than: store.me.id), bot.owner(besides: store.me.id) != nil { BotTag(member: bot, me: store.me.id) }
                         Text(subtitle).foregroundStyle(Theme.secondary)
                     }
                 }
@@ -476,6 +481,7 @@ struct MessageRow: View, Equatable {
                             HStack(spacing: 6) {
                                 Text(sender?.name ?? "已离开的成员").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
                                 if let sender, sender.kind == .agent { BotTag(member: sender, me: store.me.id) }
+                                if let machine = store.agent(m.senderId)?.machine { MachineTag(name: machine) }
                             }
                         }
                         bubble(sender, mine: false)

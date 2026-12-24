@@ -267,7 +267,7 @@ struct AccessTests {
         #expect(!mine.isOutsider(me) && mine.isOutsider(friend))
         #expect(!mine.isOutsider(Member(id: "b", kind: .agent, name: "b", ownerId: "me", vendor: "codex")))
         #expect(mine.isOutsider(Member(id: "c", kind: .agent, name: "c", ownerId: "me", vendor: "muse")))
-        #expect(Access.options(Vendor.of("codex")) == [.owner, .ask] && Access.options(Vendor.of("claude")).count == 3)
+        #expect(mine.owner(besides: "me") == nil && mine.owner(besides: "友") == "别人" && friend.owner(besides: "me") == nil)
     }
 
     @Test func 叫了没收到的才提示() {
@@ -280,6 +280,14 @@ struct AccessTests {
         #expect(c.unreached(by: said(by: "友", [])).bots.isEmpty)
         #expect(c.unreached(by: said(by: "友", ["a"], [Delivery(agentId: "a", status: "pending")])).bots.isEmpty)
         #expect(c.deaf(to: "友").map(\.id) == ["a"] && c.deaf(to: "me").isEmpty)
+    }
+
+    @Test func 单聊要主人开了才收得到() {
+        func chat(_ open: Bool) -> Conversation {
+            let bot = Member(id: "a", kind: .agent, name: "Claude", ownerId: "me", vendor: "claude", access: "all", allowDirect: open)
+            return Conversation(id: "c", kind: "direct", title: "", notifyMode: "all", members: [friend, bot], lastSeq: 1, lastAt: 0, readSeq: 0)
+        }
+        #expect(chat(true).deaf(to: "友").isEmpty && chat(false).deaf(to: "友").map(\.id) == ["a"])
     }
 }
 

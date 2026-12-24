@@ -86,6 +86,7 @@ input, textarea, .bubble, .card-msg, .delivery, .my-handle, .profile dd, .hook-o
 .row-sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .badge { background: var(--ink); color: var(--on-ink); border-radius: 99px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 17px; padding: 0 5px; line-height: 17px; text-align: center; flex: none; }
 .agent-tag { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; flex: none; }
+.conv-row .agent-tag { max-width: 60%; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; border-radius: 5px; background: var(--hover); }
 
 .splash { height: 100%; display: flex; align-items: center; justify-content: center; }
 .splash-card { background: var(--surface); padding: 24px 32px; border-radius: 14px; text-align: center; display: grid; gap: 14px; justify-items: center; }
@@ -220,6 +221,8 @@ input, textarea, .bubble, .card-msg, .delivery, .my-handle, .profile dd, .hook-o
 .access { padding: 14px 0; }
 .access .modes { padding: 6px 0 0; }
 .access .modes label { padding: 8px; margin: 0 -8px; }
+.access .switch-row { padding: 8px 0; }
+.access .member { gap: 10px; padding: 6px 8px; margin: 0 -8px; }
 .modal .access .modes { display: block; }
 .access-select { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); padding: 4px 6px; font-size: 13px; max-width: 100%; }
 .access-field { margin: 0 0 12px; }

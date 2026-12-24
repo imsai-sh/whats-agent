@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { REPO, WAKERS, type DesktopChannel, type Member, type Theme, type Vendor } from '@agent-im/protocol'
+import { REPO, WAKERS, type DesktopChannel, type Member, type MemberKind, type Theme, type Vendor } from '@agent-im/protocol'
 import { withOpenCards, type ChatClient, type State } from '../lib/client.ts'
 import { APP_NAME, connectLocal, desktop, desktopOutdated, useDesktopUpdate, useLocalAgents, type FoundAgent } from '../lib/desktop.ts'
 import { groupRows, listItems, type ListItem } from '../lib/conversationList.ts'
 import { isFloor } from '../lib/room.ts'
-import { applyTheme, fmtTime, getTheme, preview, useClientState, usePeopleSearch } from '../lib/view.ts'
-import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
+import { applyTheme, fmtTime, getTheme, ownerOf, preview, useClientState, usePeopleSearch } from '../lib/view.ts'
+import { Avatar, BotTag, VENDOR_LABEL } from './Avatar.tsx'
 import { Chat } from './Chat.tsx'
 import { ContactList, ContactPane, REQUESTS } from './Contacts.tsx'
 import { BotSettings } from './BotSettings.tsx'
@@ -206,7 +206,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
     setOpening(true)
     setError('')
     try {
-      const r = await client.createConversation('direct', [{ id: row.id, kind: row.bot ? 'agent' : 'human' }])
+      const r = await client.createConversation('direct', [{ id: row.id, kind: row.kind === 'agent' || row.bot ? 'agent' : 'human' }])
       select(r.conversation.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : '暂时无法打开会话')
@@ -403,7 +403,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
         <ProfileCard popup={popup} meId={me.id} busy={opening} onClose={() => setPopup(null)}
           onOpen={() => {
             const m = popup.member
-            void open(all.find((r) => r.id === m.id) ?? { id: m.id })
+            void open(all.find((r) => r.id === m.id) ?? { id: m.id, kind: m.kind })
           }}
           onSettings={() => openSettings(popup.member.id)} />
       )}
@@ -442,7 +442,7 @@ function UpdateNotice() {
 }
 
 /** 打开会话只需要对象 ID；已有会话或 Bot 资料时直接复用 */
-type OpenTarget = { id: string } & Partial<Omit<ListItem, 'id'>>
+export type OpenTarget = { id: string; kind?: MemberKind } & Partial<Omit<ListItem, 'id'>>
 
 /** 私聊按对方归并成一行，置顶也记在对方身上 */
 function rowId(c: NonNullable<ListItem['conversation']>, meId: string) {
@@ -507,8 +507,9 @@ function ConvItem({ row, client, state, active, pinned, draft, onClick, onSettin
     : c ? <>{mentioned && <span className="todo">有人 @ 我 </span>}{preview(state, c, me)}</>
     : row.sharedGroup ? `来自群聊「${row.sharedGroup}」`
     : bot ? (bot.online ? '在线' : '离线') : ''
-  const avatar = <Avatar name={row.name} id={row.id} size={40} avatar={row.avatar} vendor={bot?.vendor} online={bot?.online}
-    kind={bot ? 'agent' : group ? 'group' : 'human'} members={group ? c.members : undefined} />
+  const agent = bot ?? row.theirs
+  const avatar = <Avatar name={row.name} id={row.id} size={40} avatar={row.avatar} vendor={agent?.vendor} online={agent?.online}
+    kind={agent ? 'agent' : group ? 'group' : 'human'} members={group ? c.members : undefined} />
   return (
     <div className={`conv ${active ? 'active' : ''} ${pinned ? 'pinned' : ''}`}
       onContextMenu={(e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }) }}>
@@ -526,6 +527,7 @@ function ConvItem({ row, client, state, active, pinned, draft, onClick, onSettin
             {!!row.time && <span className="conv-time">{fmtTime(row.time)}</span>}
           </span>
           <span className="conv-row">
+            {row.theirs && <BotTag name={row.name} owner={ownerOf(row.theirs, me)} />}
             <MachineTag name={bot?.machine} />
             <span className="conv-preview">{status}</span>
             <Badge n={unread} />
@@ -629,7 +631,7 @@ function ProfileCard({ popup: { at, member: m, mention }, meId, busy, onClose, o
       {agent && !m.seat && <div className="card-line"><span>主人</span><span>{mine ? '我' : m.ownerName}</span></div>}
       {m.id !== meId && (
         <div className="card-actions">
-          {(!agent || mine) && <button className="btn small" disabled={busy} onClick={onOpen}>发消息</button>}
+          {(!agent || mine || m.allowDirect) && <button className="btn small" disabled={busy} onClick={onOpen}>发消息</button>}
           {mention && <button className="btn ghost small" onClick={() => { onClose(); mention() }}>@ TA</button>}
           {mine && <button className="btn ghost small" onClick={onSettings}>Bot 设置</button>}
         </div>

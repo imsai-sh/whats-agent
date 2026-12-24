@@ -266,9 +266,9 @@ class AgentIM(BasePlatformAdapter):
         return {"id": chat_id, "name": chat_id, "type": "group"}
 
     async def reauthorize_native_roles(self, source):
-        # Hermes 派发前会重新核对授权。按当前成员关系判断，私聊只接受主人
+        # Hermes 派发前会重新核对授权。还在这个会话里就行：别人能不能单聊由服务端按主人的设置拦
         members = await self.im.call("list_members", conversation_id=source.chat_id)
-        return any(m["id"] == source.user_id and (source.chat_type == "group" or m["is_your_owner"]) for m in members)
+        return any(m["id"] == source.user_id for m in members)
 
     def spawn(self, coro):
         job = asyncio.create_task(coro)
@@ -401,10 +401,10 @@ class AgentIM(BasePlatformAdapter):
     def source_for(self, m):
         sender, group = m["sender"], m["conversation_kind"] == "group"
         # 身份写在名字前面，别人把昵称改成「主人」也冒充不了
-        role = "主人" if sender["is_your_owner"] else f"{sender.get('owner_name') or '别人'} 的 Agent" if sender["kind"] == "agent" else "群成员"
+        role = "主人" if sender["is_your_owner"] else f"{sender.get('owner_name') or '别人'} 的 Agent" if sender["kind"] == "agent" else "群成员" if group else "别人（不是主人）"
         return self.build_source(
             chat_id=m["conversation_id"], chat_name=m["conversation_title"], chat_type="group" if group else "dm",
-            user_id=sender["id"], user_name=f"{role} {sender['name']}" if group else sender["name"],
+            user_id=sender["id"], user_name=sender["name"] if sender["is_your_owner"] and not group else f"{role} {sender['name']}",
             # 一个群共用一个 thread，避免修改其他平台的全局分会话策略
             thread_id="room" if group else None, role_authorized=True, message_id=m["message_id"],
         )

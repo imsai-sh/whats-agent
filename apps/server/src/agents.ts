@@ -44,7 +44,7 @@ function valid<T>(code: string, check: () => T): T {
 
 export async function createPairing(app: App, ownerId: string, vendor: string, name: string, wakeEmail?: string, access?: unknown, fallback = false): Promise<Pairing & { skillUrl: string; prompt: string }> {
   if (!isVendor(vendor)) throw new HttpError(400, 'invalid_vendor', '不支持的 Agent 产品')
-  const allowed = access == null ? null : checkAccess(vendor, access)
+  const allowed = access == null ? null : checkAccess(access)
   const clean = (name.trim() || VENDORS[vendor].label).slice(0, 40)
   // 邮件唤醒类（Muse）：唤醒邮箱由主人在这里填，Agent 接入时带过去
   let email: string | null = null

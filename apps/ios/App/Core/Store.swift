@@ -344,7 +344,7 @@ final class Store {
 
     /// 和拉黑的人的私聊不显示
     private func visible(_ list: [Conversation]) -> [Conversation] {
-        Self.sorted(list.filter { c in !(c.kind == "direct" && c.members.contains { m in blocked.contains { $0.id == m.id } }) })
+        Self.sorted(list.filter { c in !(c.kind == "direct" && c.members.contains { m in blocked.contains { $0.id == m.id || $0.id == m.ownerId } }) })
     }
 
     /// 举报过的，和拉黑的人、他的 Bot 发的，都不显示
@@ -733,6 +733,24 @@ final class Store {
         if let blocked { json["blocked"] = .object(["conversationId": .string(blocked.conversationId), "seq": .int(blocked.seq)]) }
         try await api.send("PATCH", "/agents/\(id)", json, as: Ignored.self)
         try await refresh()
+    }
+
+    func setAllowDirect(_ id: String, _ on: Bool) async throws {
+        try await api.send("PATCH", "/agents/\(id)", ["allowDirect": .bool(on)], as: Ignored.self)
+        try await refresh()
+    }
+
+    /// 某个人开放了单聊的 Bot
+    func openBots(of user: String) async throws -> [Agent] {
+        nonisolated struct R: Decodable { var agents: [Agent] }
+        let r: R = try await api.get("/users/\(user)/agents")
+        return r.agents.filter { $0.allowDirect == true }
+    }
+
+    /// 打开和这个 Bot 的单聊，没聊过就新建
+    func chat(withBot id: String) async throws -> String {
+        if let chat = directChat(with: id) { return chat.id }
+        return try await createConversation(group: false, members: [(id, .agent)]).id
     }
 
     func revoke(_ id: String) async throws {

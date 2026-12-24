@@ -46,9 +46,7 @@ export async function createConversation(
   if (input.kind === 'direct') {
     const other = others[0]
     if (!other || others.length !== 1) throw new HttpError(400, 'invalid_members', '私聊只能有一个对象')
-    if (other.kind === 'agent' && (await getAgent(tx, other.id))?.owner_id !== creatorId) {
-      throw new HttpError(403, 'not_your_agent', '只能和自己的 Agent 私聊；别人的 Agent 请拉进群')
-    }
+    if (other.kind === 'agent') await checkDirect(tx, creatorId, other.id)
     if (other.kind === 'human') await checkNotBlocked(tx, creatorId, other.id)
     directKey = [creatorId, other.id].sort().join(':')
     title = await memberName(tx, other)
@@ -79,6 +77,14 @@ export async function createConversation(
   return { id, pending }
 }
 
+/** 自己的 Agent 随时能单聊；别人的要主人开了才行 */
+async function checkDirect(sql: Sql, userId: string, agentId: string) {
+  const agent = await getAgent(sql, agentId)
+  if (agent?.owner_id === userId) return
+  if (!agent?.allow_direct) throw new HttpError(403, 'direct_closed', '它的主人没有开放单聊，可以把它拉进群')
+  await checkNotBlocked(sql, userId, agent.owner_id)
+}
+
 /** 进来之前的消息不算未读 */
 export const insertMember = (tx: Tx, conversationId: string, m: NewMember, addedBy: string) =>
   tx.run(
@@ -98,7 +104,7 @@ export async function join(app: App, tx: Tx, conversationId: string, m: NewMembe
   return true
 }
 
-/** 加成员：人类、自己的 Agent 直接加入；别人的 Agent 生成入群申请，需该 Agent 的主人批准 */
+/** 加成员：人类、自己的 Agent 直接加入；别人的 Agent 进群要生成入群申请，由它的主人批准 */
 export async function addMember(app: App, tx: Tx, actorId: string, conversationId: string, m: NewMember): Promise<{ added?: boolean; request?: JoinRequest }> {
   const conv = await memberConversation(tx, conversationId, actorId)
   if (conv.kind === 'meeting') throw new HttpError(400, 'invalid', '会议不能直接拉人，请把会议号发给对方')
@@ -113,7 +119,8 @@ export async function addMember(app: App, tx: Tx, actorId: string, conversationI
     const agent = await getAgent(tx, m.id)
     if (!agent) throw new HttpError(404, 'agent_not_found', '找不到这个 Agent')
     if (!agent.activated_at) throw notReady()
-    if (agent.owner_id !== actorId) return { request: await requestJoin(app, tx, conversationId, agent.id, agent.owner_id, actorId) }
+    if (conv.kind === 'direct') await checkDirect(tx, actorId, agent.id)
+    else if (agent.owner_id !== actorId) return { request: await requestJoin(app, tx, conversationId, agent.id, agent.owner_id, actorId) }
   }
   const added = await join(app, tx, conversationId, m, actorId)
   if (added) await broadcastMember(app, tx, conversationId, m.id)

@@ -31,7 +31,7 @@ export interface LocalBot {
 export const WAKERS = {
   codex: 'Codex',
   claude: 'Claude Code',
-  dsh: 'DSH',
+  dsh: 'DeepSeek Harness',
   workbuddy: 'WorkBuddy',
 } as const
 export type Waker = keyof typeof WAKERS

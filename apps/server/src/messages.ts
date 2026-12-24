@@ -68,8 +68,9 @@ export async function append(app: App, tx: Tx, input: NewMessage): Promise<Store
   }
 
   if (input.senderKind === 'human' && conv.kind === 'direct') {
-    const other = members.find((m) => m.kind === 'human' && m.id !== input.senderId)
-    if (other) await checkNotBlocked(tx, input.senderId, other.id)
+    const other = members.find((m) => m.id !== input.senderId)
+    const person = other?.kind === 'agent' ? other.ownerId : other?.id
+    if (person && person !== input.senderId) await checkNotBlocked(tx, input.senderId, person)
   }
 
   if (conv.kind === 'meeting' && !input.system) {
@@ -176,6 +177,8 @@ async function route(tx: Tx, conv: ConversationRow, members: MemberRow[], messag
 
   const sender = members.find((m) => m.id === message.senderId)
   const outside = (a: MemberRow) => isFromOutsider(message, sender, a)
+  /** 外人能不能直接找它 */
+  const open = (a: MemberRow) => a.access === 'all' && (conv.kind !== 'direct' || !!a.allowDirect)
   let followUpTo: string | undefined
   // 不用 @ 的群里，没点名就是对大家说的，不用猜
   if (conv.kind === 'group' && conv.notify_mode === 'mention' && message.senderKind === 'human' && !message.mentions.length) {
@@ -193,7 +196,7 @@ async function route(tx: Tx, conv: ConversationRow, members: MemberRow[], messag
   const called = (a: MemberRow) => message.senderKind === 'agent' && isBridge(a.vendor) && message.mentions.includes(a.id)
   // 主人点了名，没被点到的 Bridge 就不送：它收到就会动手，不像别的 Agent 可以只看着。外人的话更要点名才送
   const wants = (a: MemberRow) => {
-    if (outside(a) && a.access !== 'all') return false
+    if (outside(a) && !open(a)) return false
     if (!isBridge(a.vendor)) return addressed(a) || conv.notify_mode === 'all'
     return addressed(a) || (toEveryone && !outside(a))
   }
@@ -209,7 +212,7 @@ async function route(tx: Tx, conv: ConversationRow, members: MemberRow[], messag
   const asks = asking.filter((a) => !stopped(a))
   const routed = { targets, asks, ...(callLimit ? { callLimit } : {}) }
   if (targets.length || asks.length) return { ...routed, ...(followUpTo ? { followUpTo } : {}) }
-  const blocked = agents.some((a) => outside(a) && (addressed(a) || toEveryone) && a.access !== 'all' && !asksOwner(a))
+  const blocked = agents.some((a) => outside(a) && (addressed(a) || toEveryone) && !open(a) && !asksOwner(a))
   const agentsNotNotified = wanted.length || asking.length ? 'bot_limit' : blocked ? 'owner_only' : 'no_mention'
   return { ...routed, agentsNotNotified } as const
 }
