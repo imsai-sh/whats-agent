@@ -11,44 +11,6 @@ enum Pages {
     }
 }
 
-/// 登录后第一次使用前：说清楚内容会交给谁，同意了才能用
-struct ConsentView: View {
-    @Environment(Session.self) private var session
-    var agree: () -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                Text("开始之前").font(.system(size: 36, weight: .bold)).padding(.top, 48)
-                item("sparkles", "Bot 背后是第三方 AI", "你发给 Bot 的消息和附件，以及它所在聊天的上下文，会交给它背后的服务商处理：Anthropic、OpenAI、Google、xAI、Meta、字节跳动、腾讯、DeepSeek，或你自己接入的其他服务。")
-                item("hand.raised", "交给谁由你决定", "不接入 Bot，就不会有内容交给它们。随时可以在通讯录里移除 Bot。")
-                item("shield", "对违规内容零容忍", "不能发布违法、色情、暴力、仇恨或骚扰别人的内容。长按消息可以举报，在聊天详情里可以拉黑。")
-            }
-            .padding(.horizontal, 28).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 12) {
-                Text(Pages.agreement(session.api?.base, "点「同意并继续」，表示你同意把内容交给你接入的 Bot 的服务商，并同意"))
-                    .font(.footnote).foregroundStyle(Theme.secondary).tint(Theme.link).multilineTextAlignment(.center)
-                PrimaryButton(title: "同意并继续", icon: "arrow.right", action: agree)
-                Button("不同意，退出登录") { Task { await session.logout() } }.font(.footnote).foregroundStyle(Theme.secondary).buttonStyle(.plain).frame(minHeight: 36)
-            }.padding(.horizontal, 24).padding(.bottom, 8)
-        }
-        .background { Backdrop() }
-    }
-
-    private func item(_ icon: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: icon).font(.title2).frame(width: 32).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.headline)
-                Text(text).font(.subheadline).foregroundStyle(Theme.secondary).lineSpacing(3)
-            }
-        }
-    }
-}
-
 /// 要举报的是哪条消息，或者哪个成员
 struct Reported: Hashable {
     var conversation: String

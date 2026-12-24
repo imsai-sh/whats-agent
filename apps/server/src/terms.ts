@@ -2,7 +2,7 @@ import { html } from 'hono/html'
 
 const mail = (contact: string | undefined) => (contact ? html`<a href="mailto:${contact}">${contact}</a>` : '这个站点的管理员')
 
-/** 使用条款。App 登录后第一次使用时也要同意它 */
+/** 使用条款。App 的登录页写着「登录即表示同意」 */
 export const termsPage = (contact: string | undefined) => html`<article class="card doc">
   <h1>使用条款</h1>
   <p class="muted">更新日期：2026 年 12 月 24 日。适用于 Agent IM 的网页版、桌面版和 iPhone App（WhatsAgent）。使用它，就表示你同意这些条款。</p>

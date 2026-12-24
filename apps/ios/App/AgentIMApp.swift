@@ -80,8 +80,6 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(Updates.self) private var updates
     @Environment(\.scenePhase) private var scene
-    /// 哪个账号同意过使用条款和把内容交给 AI 服务商
-    @AppStorage("consent") private var consent = ""
 
     var body: some View {
         ZStack {
@@ -93,11 +91,7 @@ struct RootView: View {
                 case .loading: Launching()
                 case .signedOut: LoginView().transition(.opacity)
                 case .signedIn(let store):
-                    if consent == store.me.id {
-                        MainView().environment(store).id(store.me.id).transition(.opacity.combined(with: .scale(1.04)))
-                    } else {
-                        ConsentView { withAnimation(Theme.soft) { consent = store.me.id } }.transition(.opacity)
-                    }
+                    MainView().environment(store).id(store.me.id).transition(.opacity.combined(with: .scale(1.04)))
                 }
             }
         }
