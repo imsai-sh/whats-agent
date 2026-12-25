@@ -108,7 +108,7 @@ it('从使用记录里找项目：worktree 算到主仓库，去重，最近的�
 })
 
 it('Orca：用它自己的命令列出这台机器上的 Bot；接入只上报是哪台机器上的哪个，不改它的配置', async () => {
-  vi.stubEnv('AGENT_IM_ORCA', 'orca')
+  vi.stubEnv('AGENT_IM_ORCA', join(import.meta.dirname, 'fakes/orca'))
   const fetch = vi.fn(async (_url: string, _init: { body: string }) => Response.json({ ok: true }))
   const bridge = new Bridge({ store: new Store(join(root, 'bots.json')), fetch: fetch as never, home: join(root, 'bots') })
   expect((await bridge.scan('https://im.example')).filter((a) => a.vendor === 'orca')).toEqual([{ vendor: 'orca', id: 'b-1', name: '巡检' }])
