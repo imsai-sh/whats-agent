@@ -36,7 +36,7 @@ em, i { font-style: normal; }
 .red { color: var(--red); }
 
 /* ---------- 导航 ---------- */
-.nav { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 60px; padding: 0 max(24px, calc(50vw - 580px)); font-size: 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(20px) saturate(1.6); }
+.nav { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: 1fr auto 1fr; column-gap: 20px; align-items: center; height: 60px; padding: 0 max(24px, calc(50vw - 580px)); font-size: 14px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(20px) saturate(1.6); }
 .nav nav, footer nav { display: flex; gap: 32px; color: var(--muted); }
 .nav nav a:hover, footer nav a:hover { color: var(--fg); }
 .nav .side { justify-self: end; display: flex; align-items: center; gap: 20px; }
@@ -44,6 +44,7 @@ em, i { font-style: normal; }
 .nav .side a:not(.btn):hover { color: var(--fg); }
 .nav .fish { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .nav .fish .bot { width: 22px; }
+.nav .side .btn { gap: 0; }
 .logo { display: flex; align-items: center; gap: 9px; font-weight: 600; }
 .logo i, .app-icon i { display: block; width: 21px; aspect-ratio: 1; background: currentColor; mask: url('/icon.svg?v=4') center / contain no-repeat; }
 .btn { display: inline-flex; align-items: center; gap: 9px; padding: 13px 28px; border-radius: 99px; background: var(--ink); color: var(--on-ink); font-weight: 500; white-space: nowrap; transition: opacity .15s, background .15s; }
@@ -403,23 +404,77 @@ dd { margin-top: 8px; color: var(--muted); }
 .other .line { margin-top: 20px; font-size: 19px; font-weight: 500; color: var(--fg); }
 .other p { max-width: 25em; }
 .other .btn { margin: 30px 0 14px; }
-/* 尺寸都用 em，窄屏上改字号就整体缩小 */
-.pair { display: flex; justify-content: center; align-self: end; height: 44em; font-size: min(10px, .86vw); }
-.pair span { flex: none; align-self: flex-start; width: 24.8em; padding: .7em; border-radius: 4.2em; background: #000; box-shadow: 0 0 0 1px #48484d, 0 0 0 .3em #1c1c1f, 0 0 0 calc(.3em + 1px) #55555b, 0 2em 4.4em light-dark(#0000002e, #00000099); }
-.pair span:first-child { z-index: 1; margin-top: 4.4em; }
-.pair span:last-child { margin: 9.6em 0 0 -2.8em; }
-.pair img { display: block; width: 100%; height: auto; border-radius: 3.5em 3.5em 0 0; }
+/* 照着 Fish Pocket 的 Bot 聊天画（fish.ts）。尺寸都用 em，窄屏上改字号就整体缩小 */
+.pair { display: flex; justify-content: center; align-self: end; height: 50em; font-size: min(10px, .83vw); line-height: 1.45; user-select: none; }
+.pocket { --page: light-dark(#fff, #161618); --card: light-dark(#f4f4f6, #232326); --said: light-dark(#ebebed, #303034); flex: none; align-self: flex-start; width: 24.8em; height: 58em; padding: .7em; border-radius: 4.2em; background: #000; box-shadow: 0 0 0 1px #48484d, 0 0 0 .3em #1c1c1f, 0 0 0 calc(.3em + 1px) #55555b, 0 2em 4.4em light-dark(#0000002e, #00000099); }
+.pocket:first-child { position: relative; z-index: 1; margin-top: 3.6em; }
+.pocket:last-child { margin: 8.4em 0 0 -.4em; }
+.screen { height: 100%; border-radius: 3.5em; background: var(--page); overflow: hidden; }
+.pocket .status i { background: #000; }
+.pocket-head { display: grid; grid-template-columns: 2.6em 1fr 2.6em; align-items: center; justify-items: center; padding: .7em 1.1em .9em; }
+.round, .pocket-title { border-radius: 9em; box-shadow: inset 0 0 0 1px var(--line); }
+.round { display: grid; grid-auto-flow: column; place-content: center; place-items: center; gap: .22em; width: 2.6em; aspect-ratio: 1; }
+.round .i { width: 1.35em; height: 1.35em; stroke-width: 2.2; }
+.round > i { width: .24em; aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.pocket-title { display: flex; align-items: center; gap: .5em; padding: .3em 1em .3em .6em; white-space: nowrap; }
+.pocket-title b, .pocket-title small { display: block; line-height: 1.3; }
+.pocket-title small { font-size: .72em; }
+.pocket-title .mate { width: 1.9em; }
+.mates { display: flex; }
+.mates .mate:last-child { width: 1.35em; margin: .7em 0 0 -.6em; }
+.mate { display: block; flex: none; width: 2em; height: auto; aspect-ratio: 1; }
+img.mate { border-radius: 50%; }
+.asked { width: fit-content; max-width: 17em; margin: .5em 1.1em 0 auto; padding: .6em .95em; border-radius: 1.4em; background: var(--said); }
+.told { display: grid; grid-template-columns: 2em 1fr; gap: 0 .75em; padding: 1.15em 1.1em 0; }
+.told > div > small { font-size: .78em; line-height: 1.5; }
+.pocket .told p, .pocket .asked { margin-top: 0; max-width: none; color: var(--fg); }
+.pocket .asked { margin-top: .4em; }
+.shots { display: grid; grid-template: 1fr 1fr / 1.9fr 1fr; gap: .35em; height: 10em; margin-top: .65em; border-radius: 1.2em; overflow: hidden; }
+.shots svg { display: block; width: 100%; height: 100%; }
+.shots svg:first-child { grid-row: 1 / 3; }
+.note { margin-top: .65em; padding: .9em 1em; border-radius: 1.2em; background: var(--card); }
+.note > b { display: block; font-size: .92em; }
+.costs { display: flex; align-items: center; gap: 1.2em; padding-top: .6em; }
+.costs svg { flex: none; width: 6.6em; height: 6.6em; }
+.costs text { font-size: 17px; font-weight: 600; text-anchor: middle; fill: var(--fg); }
+.costs text + text { font-size: 9px; font-weight: 400; fill: var(--muted); }
+.costs ul { flex: 1; font-size: .92em; line-height: 1.95; }
+.costs li { display: flex; align-items: center; gap: .5em; white-space: nowrap; }
+.costs li i { width: .6em; aspect-ratio: 1; border-radius: 50%; }
+.costs li span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pocket h4 { margin: 1.1em 2.1em .5em; font-size: .92em; font-weight: 500; color: var(--muted); }
+.pocket-head > b { font-size: 1.15em; }
+.list { margin: 0 1em 1em; border-radius: 1.6em; background: var(--card); overflow: hidden; }
+.sheet .round { background: var(--card); box-shadow: none; }
+.pills { display: flex; gap: .5em; padding: .2em 1em 0; overflow: hidden; white-space: nowrap; }
+.pills span { padding: .35em .95em; border-radius: 9em; background: var(--card); }
+.pills .on { background: var(--ink); color: var(--on-ink); }
+.item { display: grid; grid-template-columns: 2.7em 1fr auto; align-items: center; gap: .85em; padding: .72em 1em; }
+.item + .item { box-shadow: inset 0 1px var(--line); }
+.item > span { min-width: 0; white-space: nowrap; }
+.item b { display: block; line-height: 1.35; }
+.pocket .item small { font-size: .84em; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
+.item > .i { width: 1em; height: 1em; color: var(--muted); opacity: .7; }
+.item em { display: flex; align-items: center; gap: .25em; font-size: .84em; }
+.logo-tile { display: block; width: 2.7em; height: 2.7em; padding: .62em; border-radius: .75em; fill: #fff; }
 footer { display: flex; justify-content: space-between; max-width: 1112px; margin: clamp(90px, 12vw, 150px) auto 0; padding: 26px 0 40px; font-size: 14px; border-top: 1px solid var(--line); }
 
 /* 滚动到时轻轻浮上来 */
 .rise { opacity: 0; translate: 0 24px; transition: opacity .7s, translate .9s var(--ease); }
 .rise.in { opacity: 1; translate: 0 0; }
 
+/* 顶部放不下了，Fish Pocket 只留图标 */
+@media (max-width: 1080px) {
+  .nav .fish > span:last-child { display: none; }
+}
 @media (max-width: 900px) {
   .nav nav { gap: 22px; }
+  .other .tile { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .other .tile > div:first-child { padding-bottom: 0; }
+  .pair { font-size: min(10px, 1.62vw); }
 }
 @media (max-width: 760px) {
-  .nav { grid-template-columns: 1fr auto; height: 54px; padding: 0 18px; }
+  .nav { grid-template-columns: 1fr auto; column-gap: 0; height: 54px; padding: 0 18px; }
   .nav nav { display: none; }
   main > section { padding: 0 18px; }
   footer { margin-inline: 18px; }
@@ -447,17 +502,25 @@ footer { display: flex; justify-content: space-between; max-width: 1112px; margi
   .seats { border: 0; border-top: .5px solid var(--line); }
   .ends { gap: 14px; }
   .other { margin-top: 14px; }
-  .other .tile { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 22px; }
-  .other .tile > div:first-child { padding: 30px 0 0; }
+  .other .tile { padding: 0 22px; }
+  .other .tile > div:first-child { padding-top: 30px; }
   .other h3 { font-size: 27px; }
   .other .name .bot { width: 52px; }
   .other .line { font-size: 17.5px; }
-  .pair { font-size: min(10px, 1.62vw); }
   .group .tile { flex-direction: column; align-items: flex-start; gap: 24px; }
 }
-/* 很窄的手机上只留图标 */
-@media (max-width: 380px) {
-  .nav .fish > span:last-child { display: none; }
+/* 手机上只放前面一台，画大些，字才看得清 */
+@media (max-width: 560px) {
+  .pair { height: 49em; font-size: 11px; }
+  .pocket:last-child { display: none; }
+  .nav .side { gap: 12px; }
+  .nav .side .btn { padding-inline: 14px; }
+  footer { flex-wrap: wrap; gap: 14px 24px; }
+  footer nav { gap: 22px; white-space: nowrap; }
+}
+/* 很窄的手机上「作者主页」只写「作者」，登录后右边的按钮更长，要留出位置 */
+@media (max-width: 385px) {
+  .nav .ghost span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
