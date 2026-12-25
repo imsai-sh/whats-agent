@@ -27,6 +27,17 @@ async function setup() {
   return { alice, bot, dm, token, pc, steps, status, expire }
 }
 
+/** 接一个邮箱已经验证过的 Muse */
+async function withMuse(alice: Alice) {
+  const muse = await alice.bot('muse')
+  await turnOn(alice, muse)
+  await muse.tool('confirm_wake_email', { code: await until(() => t.sent.findLast((m) => m.to === muse.wakeEmail)?.text.match(/验证码：([A-Z0-9]{8})/)?.[1]) })
+  await muse.drain()
+  await muse.away()
+  const dm = await alice.directWith(muse.id)
+  return { muse, dm, last: async () => (await alice.messages(dm)).at(-1)!.deliveries![0]!.steps!.at(-1)! }
+}
+
 it('不在线：派给电脑，发出去后等它真的来取；只领得到一次', async () => {
   const { alice, bot, dm, pc, steps, status } = await setup()
   const job = pc('next')
@@ -63,7 +74,7 @@ it('取走了消息还在处理：先不插话；发送前它自己回来了：�
   await alice.send(dm, '第一件事')
   await bot.poll()
   // 过了轮询间隙，但还没处理完
-  await t.app.db.run('UPDATE agents SET last_poll_at = last_poll_at - 60000 WHERE id = $1', [bot.id])
+  await t.app.db.run('UPDATE agents SET last_poll_at = last_poll_at - 30000 WHERE id = $1', [bot.id])
   await alice.send(dm, '第二件事')
   await until(async () => (await steps()).at(-1)!.defer === 'busy')
   expect(await t.app.db.one('SELECT id FROM desktop_wakes WHERE agent_id = $1', [bot.id])).toBeUndefined()
@@ -76,7 +87,7 @@ it('取走了消息还在处理：先不插话；发送前它自己回来了：�
   expect(await pc('check', { id })).toEqual({ go: false })
 })
 
-it('叫了没来：再叫一次，还不来就说明没叫到；有新消息再试', async () => {
+it('提醒了没来：再去看，三次还不来就说明没叫到；有新消息再试', async () => {
   const { alice, dm, pc, steps, status, expire } = await setup()
   const first = pc('next')
   await alice.send(dm, '在吗')
@@ -86,8 +97,10 @@ it('叫了没来：再叫一次，还不来就说明没叫到；有新消息再�
   expect(id).toBeTruthy()
   await pc('done', { id })
   await expire('sent_at')
+  await pc('done', { id: (await pc('next')).id })
+  await expire('sent_at')
   await until(async () => (await status()) === 'remind_failed')
-  expect((await steps()).at(-1)!.error).toContain('两次')
+  expect((await steps()).at(-1)!.error).toContain('3 次')
   const next = pc('next')
   await alice.send(dm, '还在吗')
   expect((await next).id).toBeTruthy()
@@ -192,56 +205,84 @@ it('接入时打开的，接好就生效；叫不了的产品不理会', async (
   }
 })
 
-it('有自己入口的：没设置、发不通、发了没人来，都改由电脑去叫；平时不用电脑', async () => {
+it('用邮件的马上去看，不先发邮件；看过没办成，才发邮件，不来回折腾', async () => {
   const { alice, pc } = await setup()
-  // 没告诉过我们怎么叫醒它
-  const dots = await alice.bot('dots')
-  await turnOn(alice, dots)
-  await dots.drain()
-  await dots.away()
-  const first = pc('next')
-  await alice.send(await alice.directWith(dots.id), '一')
-  const a = await first
-  expect(a.vendor).toBe('dots')
-  await pc('done', { id: a.id })
-
-  // 邮件能用：先发邮件，不动电脑
-  const muse = await alice.bot('muse')
-  await turnOn(alice, muse)
-  await muse.tool('confirm_wake_email', { code: await until(() => t.sent.findLast((m) => m.to === muse.wakeEmail)?.text.match(/验证码：([A-Z0-9]{8})/)?.[1]) })
-  await muse.drain()
-  await muse.away()
-  const dm = await alice.directWith(muse.id)
-  const last = async () => (await alice.messages(dm)).at(-1)!.deliveries![0]!.steps!.at(-1)!
-  await alice.send(dm, '二')
+  const { muse, dm, last } = await withMuse(alice)
+  const job = pc('next')
+  const before = t.sent.length
+  await alice.send(dm, '一')
+  const a = await job
+  expect(a.vendor).toBe('muse')
+  expect((await last()).fallback).toBe('desktop')
+  expect(t.sent.length).toBe(before)
+  await pc('done', { id: a.id, error: '没有登录' })
+  await until(() => t.sent.length > before)
   await until(async () => (await last()).status === 'reminded')
   expect(await last()).toMatchObject({ fallback: 'email' })
+  // 邮件发了也没来：同一条不再去看
+  await alice.post('/desktop-wake', { via: 'claude', host: 'Mac' }).then(({ token }) => t.api('/desktop-wake/next', { method: 'POST', token, json: {}, signal: AbortSignal.timeout(1500) }).catch(() => {}))
   expect(await t.app.db.one('SELECT 1 FROM desktop_wakes WHERE agent_id = $1', [muse.id])).toBeUndefined()
-  // 等了五分钟没来
-  const second = pc('next')
-  await t.app.db.run('UPDATE deliveries SET woken_at = woken_at - 301000 WHERE agent_id = $1', [muse.id])
-  await t.app.db.run('UPDATE wake_jobs SET run_at = 0 WHERE agent_id = $1', [muse.id])
-  const b = await second
-  expect(b.vendor).toBe('muse')
-  await pc('done', { id: b.id })
-  expect(await last()).toMatchObject({ status: 'reminded', fallback: 'desktop' })
-  await muse.drain()
-  await muse.away()
+})
 
-  // 发信出错：少试几次就换
-  const send = t.app.mail.send
-  t.app.mail.send = async () => { throw new Error('发不出去') }
+it('电脑没开：先发邮件；电脑一连上，还没来的马上去看', async () => {
+  const { alice, pc } = await setup()
+  const { dm, last } = await withMuse(alice)
+  await t.app.db.run('UPDATE desktop_channels SET last_poll_at = 0')
+  await alice.send(dm, '一')
+  await until(async () => (await last()).status === 'reminded')
+  expect(await last()).toMatchObject({ fallback: 'email' })
+  expect((await pc('next')).vendor).toBe('muse')
+})
+
+it('看到它在忙：不算提醒过，过一会儿再看；看了三次还没来就算了', async () => {
+  const { alice, dm, pc, steps, status, expire } = await setup()
+  const first = pc('next')
+  await alice.send(dm, '在吗')
+  await pc('done', { id: (await first).id, busy: true })
+  expect((await steps()).at(-1)).toMatchObject({ status: 'pending', defer: 'busy', fallback: 'desktop' })
+  for (let n = 0; n < 2; n++) {
+    await expire('sent_at')
+    await pc('done', { id: (await pc('next')).id, busy: true })
+  }
+  await expire('sent_at')
+  await until(async () => (await status()) === 'remind_failed')
+})
+
+it('有 Webhook 的先用 Webhook，不去看；发不通马上去看，发了 5 分钟没来也去看，看了没办成不再重复', async () => {
+  const { alice, pc } = await setup()
+  const dots = await alice.bot('dots')
+  await turnOn(alice, dots)
+  await dots.tool('set_wake_endpoint', { webhook_url: t.hookUrl })
+  await dots.drain()
+  await dots.away()
+  const dm = await alice.directWith(dots.id)
+  const last = async () => (await alice.messages(dm)).at(-1)!.deliveries![0]!.steps!.at(-1)!
+  const watching = () => t.app.db.one('SELECT 1 FROM desktop_wakes WHERE agent_id = $1', [dots.id])
+  const again = () => t.app.db.run('UPDATE wake_jobs SET run_at = 0 WHERE agent_id = $1', [dots.id])
+  const job = pc('next')
+  await alice.send(dm, '一')
+  await until(async () => (await last()).status === 'reminded')
+  expect(await last()).toMatchObject({ fallback: 'webhook' })
+  expect(await watching()).toBeUndefined()
+  await t.app.db.run('UPDATE deliveries SET woken_at = woken_at - 301000 WHERE agent_id = $1', [dots.id])
+  await again()
+  const sent = t.hooks.length
+  const { id, vendor } = await job
+  expect(vendor).toBe('dots')
+  await again()
+  await pc('done', { id, error: '没有登录' })
+  expect(await last()).toMatchObject({ status: 'remind_failed', fallback: 'desktop' })
+  await new Promise((r) => setTimeout(r, 1200))
+  expect(t.hooks.length).toBe(sent)
+
+  t.hookStatus = 404
   try {
-    // away() 把「上次来取」拨回了从前，上一次叫它的记录要自己清掉
-    await t.app.db.run('DELETE FROM desktop_wakes WHERE agent_id = $1', [muse.id])
-    await t.app.db.run('UPDATE agents SET waking_until = 0 WHERE id = $1', [muse.id])
-    const third = pc('next')
-    await alice.send(dm, '三')
-    await until(async () => (await last()).status === 'remind_failed')
-    await t.app.db.run('UPDATE wake_jobs SET run_at = 0 WHERE agent_id = $1', [muse.id])
-    expect((await third).vendor).toBe('muse')
+    await dots.away()
+    const next = pc('next')
+    await alice.send(dm, '二')
+    expect((await next).vendor).toBe('dots')
   } finally {
-    t.app.mail.send = send
+    t.hookStatus = 200
   }
 })
 

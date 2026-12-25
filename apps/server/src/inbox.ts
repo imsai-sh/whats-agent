@@ -44,7 +44,7 @@ export async function addStep(app: App, tx: Tx, ids: number[], update: Omit<Deli
   const final = update.status === 'delivered' || update.status === 'acked'
   const changed = rows.filter((r) => {
     const last = r.steps.at(-1)!
-    // 电脑叫了它却没来，是等过之后才知道的，要能从「已提醒」改成「没叫到」
+    // 守护 Agent 提醒了它却没来，是等过之后才知道的，要能从「已提醒」改成「没成功」
     const unanswered = last.status === 'reminded' && update.status === 'remind_failed' && update.fallback === 'desktop'
     if ((RANK[last.status] > RANK[update.status] && !unanswered) || (final && last.status === update.status)) return false
     const step: DeliveryStep = { ...update, at: now() }

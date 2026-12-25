@@ -9,7 +9,8 @@ import { checkOutboundUrl, postJson } from './outbound.ts'
 import { adapterFor } from './vendors.ts'
 
 /**
- * 唤醒离线的 Agent。发消息时在同一个事务里排好任务（wake_jobs，每个 Agent 最多一行），提交后立即执行。
+ * 唤醒离线的 Agent。先用 Webhook；没有或叫不来的，让守护 Agent 去看；邮件最慢，放最后。
+ * 发消息时在同一个事务里排好任务（wake_jobs，每个 Agent 最多一行），提交后立即执行。
  * 唤醒里只有"你有新消息"和消息编号，不含正文；内容由 Agent 自己来取。
  */
 
@@ -22,8 +23,8 @@ const COOLDOWN = 5 * MINUTE
 /** 执行一次唤醒最多占用多久。进程中途退出时，过了这个时间别的进程会接手 */
 const LEASE = MINUTE
 const MAX_ATTEMPTS = 5
-/** 有兜底时少试几次，早点换它上 */
-const ATTEMPTS_WITH_FALLBACK = 2
+/** 有守护 Agent 时 Webhook 少试几次，早点换它上 */
+const ATTEMPTS_WITH_GUARD = 2
 /** 提醒过却没来的，多久以内的算数 */
 const UNANSWERED = 60 * MINUTE
 
@@ -95,19 +96,23 @@ async function wakeAgent(app: App, agentId: string, attempt: number): Promise<nu
   const agent = await getAgent(app.db, agentId)
   if (!agent || app.live.waiting(inboxKey(agentId))) return
   const own = adapterFor(agent.vendor).wake
-  const backup = await fallbackFor(app, agent)
-  // 自己的入口提醒过，它却一直没来：连同之前那几条，改由电脑去叫
-  const ignored = !!backup?.awake && own !== 'none' && (await takeBack(app, agent))
-  const kind: WakeVia | undefined =
-    backup && (ignored || !wakeReady(agent.vendor, agent.wake_config) || (await isCalling(app, agent))) ? 'desktop' : own === 'none' ? undefined : own
-  if (!kind) return
+  const guard = await fallbackFor(app, agent)
+  const hook = own === 'webhook' && wakeReady(agent.vendor, agent.wake_config)
+  // Webhook 给够时间，邮件不用等
+  const ignored = !!guard?.awake && (await takeBack(app, agent, hook ? COOLDOWN : 0))
 
   // 同一条消息最多触发一次唤醒
-  const pending = await app.db.query<{ id: number; conversation_id: string; seq: number }>(
-    `SELECT id, conversation_id, seq FROM deliveries WHERE agent_id = $1 AND ${PENDING} AND delivered_at IS NULL AND woken_at IS NULL ORDER BY id LIMIT 500`,
+  const pending = await app.db.query<{ id: number; conversation_id: string; seq: number; guarded: boolean }>(
+    `SELECT id, conversation_id, seq, ${GUARDED} AS guarded FROM deliveries WHERE agent_id = $1 AND ${PENDING} AND delivered_at IS NULL AND woken_at IS NULL ORDER BY id LIMIT 500`,
     [agentId],
   )
   if (!pending.length) return
+  // 有 Webhook 就用它，叫了没来才让守护 Agent 去看。没有的马上去看；电脑没开，或看过了没办成，才发邮件
+  const watch = hook
+    ? ignored || (await isCalling(app, agent))
+    : !!guard && !pending.at(-1)!.guarded && (guard.awake || !wakeReady(agent.vendor, agent.wake_config))
+  const kind: WakeVia | undefined = guard && watch ? 'desktop' : own === 'none' ? undefined : own
+  if (!kind) return
   const ids = pending.map((p) => p.id)
   const mark = (update: Omit<DeliveryStep, 'at'>) => app.db.tx((tx) => addStep(app, tx, ids, { fallback: kind, ...update }))
   const defer = async (reason: 'busy' | 'cooldown', checkAt: number) => {
@@ -120,7 +125,7 @@ async function wakeAgent(app: App, agentId: string, attempt: number): Promise<nu
   if (started - agent.last_poll_at < POLL_GAP) return defer('busy', agent.last_poll_at + POLL_GAP)
   if (kind !== 'desktop' && started < agent.waking_until) return defer('cooldown', agent.waking_until)
   if (kind === 'desktop') {
-    // Webhook 多发一次没关系；这里是往它正在回答的对话里插话，所以等它做完手上的
+    // 刚取走消息的，多半正在回答，先不去看
     const until = await stillWorking(app, agent)
     return until ? defer('busy', until) : askDesktop(app, agent, ids)
   }
@@ -138,13 +143,13 @@ async function wakeAgent(app: App, agentId: string, attempt: number): Promise<nu
     result = kind === 'webhook' ? await sendWebhook(app, agent, target, pending) : await sendWakeEmail(app, agent, target, pending.length)
   } catch (e) {
     const { message, http } = e as Error & { http?: number }
-    const lastAttempt = attempt >= (backup ? ATTEMPTS_WITH_FALLBACK : MAX_ATTEMPTS)
+    const lastAttempt = attempt >= (guard && hook ? ATTEMPTS_WITH_GUARD : MAX_ATTEMPTS)
     await mark({ status: 'remind_failed', ms: now() - started, ...(lastAttempt ? {} : { retrying: true }), ...(http ? { http } : { error: message.slice(0, 120) }) })
     if (!http) await wakeLog(app, agentId, kind, maskTarget(target), 'failed', message.slice(0, 200))
-    if (backup && lastAttempt) return askDesktop(app, agent, ids)
+    if (guard && hook && lastAttempt) return askDesktop(app, agent, ids)
     throw e
   }
-  if (backup && result.status === 'remind_failed') {
+  if (guard && hook && result.status === 'remind_failed') {
     await mark({ ...result, ms: now() - started })
     return askDesktop(app, agent, ids)
   }
@@ -153,17 +158,19 @@ async function wakeAgent(app: App, agentId: string, attempt: number): Promise<nu
   // 发送期间它已经自己来取过，就不用再等冷却
   await app.db.run('UPDATE agents SET waking_until = $2 WHERE id = $1 AND last_poll_at < $3', [agentId, started + COOLDOWN, started])
   await mark({ ...result, ms: now() - started })
-  // 到时候还没来，就换电脑去叫
-  if (backup) return now() + COOLDOWN
+  // 到时候还没来，就让守护 Agent 去看
+  if (guard && hook) return now() + COOLDOWN
 }
 
-/** 提醒过、等够了、一直没来取的，改回没提醒过，好让兜底通道再叫一次 */
-async function takeBack(app: App, agent: AgentRow): Promise<boolean> {
-  const t = now()
+/** 守护 Agent 看过，没办成 */
+const GUARDED = `steps @> '[{"status": "remind_failed", "fallback": "desktop"}]'`
+
+/** 用 Webhook 或邮件提醒过、等够了还没来取的，改回没提醒过，好让守护 Agent 去看 */
+async function takeBack(app: App, agent: AgentRow, wait: number): Promise<boolean> {
   return !!(await app.db.run(
     `UPDATE deliveries SET woken_at = NULL
-      WHERE agent_id = $1 AND ${PENDING} AND delivered_at IS NULL AND woken_at BETWEEN $2 AND $3 AND woken_at > $4 AND steps->-1->>'status' = 'reminded'`,
-    [agent.id, t - UNANSWERED, t - COOLDOWN, agent.last_poll_at],
+      WHERE agent_id = $1 AND ${PENDING} AND delivered_at IS NULL AND woken_at > greatest($2::bigint, $3::bigint) AND woken_at <= $4 AND steps->-1->>'status' = 'reminded' AND NOT ${GUARDED}`,
+    [agent.id, now() - UNANSWERED, agent.last_poll_at, now() - wait],
   ))
 }
 

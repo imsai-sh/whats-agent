@@ -583,7 +583,7 @@ function AccountMenu({ at, client, connected, onClose, onLogout, fallback, onFal
         </div>
       </div>
       <button className="card-line" onClick={onFallback}>
-        <span>兜底唤醒</span>
+        <span>守护 Agent</span>
         <span className="my-handle">{fallback ? `${WAKERS[fallback.via]}${fallback.online ? '' : ' · 电脑没开着'}` : '未设置'}</span>
         <Icon name="gear" size={15} />
       </button>

@@ -200,7 +200,7 @@ export function createApi(app: App) {
   api.post('/desktop-wake/check', async (c) => c.json(await checkDesktopWake(app, waker(c), String((await body(c)).id ?? ''))))
   api.post('/desktop-wake/done', async (c) => {
     const b = await body(c)
-    await finishDesktopWake(app, waker(c), String(b.id ?? ''), b.error == null ? undefined : String(b.error))
+    await finishDesktopWake(app, waker(c), String(b.id ?? ''), { busy: b.busy === true, ...(b.error == null ? {} : { error: String(b.error) }) })
     return c.json({ ok: true })
   })
 
@@ -379,7 +379,7 @@ export function createApi(app: App) {
     return c.json({ ok: true })
   })
 
-  /** 兜底唤醒通道。令牌只在这里出现一次，换一台电脑设置就换掉 */
+  /** 守护 Agent。令牌只在这里出现一次，换一台电脑设置就换掉 */
   api.post('/desktop-wake', async (c) => {
     const b = await body(c)
     if (b.clear !== true) return c.json(await setChannel(app, c.var.user.id, b.via, cleanName(b.host)))
@@ -387,14 +387,14 @@ export function createApi(app: App) {
     return c.json({ ok: true })
   })
 
-  /** 兜底唤醒管不管这个 Bot */
+  /** 守不守护这个 Bot */
   api.post('/agents/:id/fallback', async (c) => {
     const agent = await ownAgent(app, c.var.user.id, c.req.param('id'))
     await setFallback(app, agent, (await body(c)).on === true)
     return c.json({ ok: true })
   })
 
-  /** 兜底唤醒这个 Bot 的提示词。传空的恢复默认 */
+  /** 守护这个 Bot 的提示词。传空的恢复默认 */
   api.post('/agents/:id/wake-prompt', async (c) => {
     await setWakePrompt(app, await ownAgent(app, c.var.user.id, c.req.param('id')), (await body(c)).prompt)
     return c.json({ ok: true })

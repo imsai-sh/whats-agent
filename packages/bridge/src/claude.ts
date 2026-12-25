@@ -154,8 +154,8 @@ async function chat(turn: Pick<Turn, 'prompt' | 'instructions' | 'signal'>): Pro
 
 const SENT = {
   type: 'object',
-  properties: { sent: { type: 'boolean', description: '消息是否已经发出去' }, reason: { type: 'string', description: '没发出去的原因，一句话；发出去了就留空' } },
-  required: ['sent', 'reason'],
+  properties: { sent: { type: 'boolean', description: '消息是否已经发出去' }, busy: { type: 'boolean', description: '它正在收消息或正在干活，所以没打扰它' }, reason: { type: 'string', description: '没发出去的原因，一句话；发出去了就留空' } },
+  required: ['sent', 'busy', 'reason'],
 }
 
 async function operate(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, browser: boolean, allow: (tool: string, input: Input) => Promise<true | string>): Promise<Sent> {

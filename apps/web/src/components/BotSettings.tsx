@@ -12,7 +12,7 @@ export function BotSettings({ client, agent, onClose, onFallback }: {
   client: ChatClient
   agent: AgentInfo
   onClose: () => void
-  /** 打开兜底唤醒的设置 */
+  /** 打开守护 Agent 的设置 */
   onFallback: () => void
 }) {
   const state = useClientState(client)
@@ -66,8 +66,8 @@ export function BotSettings({ client, agent, onClose, onFallback }: {
       ) : mode === 'none' && !wokenByDesktop(agent.vendor) && <p className="hint">这个 Bot 需要保持在线才能收取消息。</p>}
       {wokenByDesktop(agent.vendor) && (
         <p className="hint">
-          {!fallback || !agent.fallback ? '没有打开兜底唤醒（可选）。'
-              : canCall(fallback.via, agent.vendor) ? `离线叫不醒时，由 ${fallback.host} 上的 ${WAKERS[fallback.via]} 去叫。` : `兜底用的 ${WAKERS[fallback.via]} 叫不了它。`}
+          {!fallback || !agent.fallback ? '没有打开守护 Agent（可选）。'
+              : canCall(fallback.via, agent.vendor) ? `由 ${fallback.host} 上的 ${WAKERS[fallback.via]} 守护，${agent.webhook ? 'Webhook 叫不来时' : '它没在收消息时'}去提醒它。` : `${WAKERS[fallback.via]} 守护不了它。`}
           <button className="link" onClick={onFallback}>{fallback ? '更改' : '设置'}</button>
         </p>
       )}
