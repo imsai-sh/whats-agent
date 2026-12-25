@@ -133,9 +133,11 @@ struct Composer: View {
     }
 
     private func send() {
+        let echo = SentEcho(text)
         store.send(conversation.id, text.trimmingCharacters(in: .whitespacesAndNewlines), files)
         (text, files, error) = ("", [], nil)
         sent += 1
+        Task { await echo?.clear($text) }
         // 第一次发消息时再问：这时候人才明白通知是用来等回复的
         // 等气泡升到位，别让系统弹窗盖住它
         Task {
@@ -178,4 +180,42 @@ struct Composer: View {
             files.append(OutgoingFile(name: url.lastPathComponent, mime: mime, data: data, preview: mime.hasPrefix("image/") ? UIImage(data: data) : nil))
         }
     }
+}
+
+/// 中文和语音输入法常在点发送的前后才把字落定，刚发出去的话就会留在、或者回到输入框里：
+/// 落定和清空赶在同一轮时，SwiftUI 会漏掉清空，`text` 已经空了，框里还有字。所以发完再看几眼真正的输入框
+private struct SentEcho {
+    private let input: UITextView
+    private let texts: Set<String>
+
+    init?(_ sent: String) {
+        guard let input = UIResponder.first as? UITextView else { return nil }
+        self.input = input
+        // 还没落定的那几个字，清空后可能单独回来
+        let composing = input.markedTextRange.flatMap(input.text(in:))
+        texts = Set([sent, input.text, composing].compactMap(\.self).filter { !$0.isEmpty })
+    }
+
+    /// 只清刚发出去的那几句，新打的字不动
+    func clear(_ text: Binding<String>) async {
+        for delay in [0, 30, 70, 100, 200] {
+            try? await Task.sleep(for: .milliseconds(delay))
+            guard texts.contains(input.text), let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument) else { continue }
+            input.unmarkText()
+            // `text` 可能本来就是空的，再设成空 SwiftUI 不会重排，框还是好几行高。先换成一个空格，让它看到变化
+            input.replace(all, withText: " ")
+            try? await Task.sleep(for: .milliseconds(20))
+            if text.wrappedValue == " " { text.wrappedValue = "" }
+        }
+    }
+}
+
+private extension UIResponder {
+    private static weak var found: UIResponder?
+    static var first: UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(report), to: nil, from: nil, for: nil)
+        return found
+    }
+    @objc func report() { Self.found = self }
 }
