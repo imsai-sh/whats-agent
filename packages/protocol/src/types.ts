@@ -284,9 +284,9 @@ export interface AgentInfo {
   online?: boolean
   access?: Access
   wakeConfigured?: boolean
-  /** 主人打开了它的兜底唤醒（只在主人自己的 Agent 列表里返回） */
+  /** 主人让守护 Agent 看着它（只在主人自己的 Agent 列表里返回） */
   fallback?: boolean
-  /** 主人写的兜底唤醒提示词，没写就用默认的（只在主人自己的 Agent 列表里返回） */
+  /** 主人写的守护提示词，没写就用默认的（只在主人自己的 Agent 列表里返回） */
   wakePrompt?: string
   /** 上报了唤醒邮箱但还没验证 */
   wakeUnverified?: boolean
@@ -371,7 +371,7 @@ export function isOutsider(sender: Pick<Member, 'id' | 'vendor' | 'ownerId'> | u
 export const isFromOutsider = (message: Pick<StoredMessage, 'forGuest'>, sender: Parameters<typeof isOutsider>[0], agent: Pick<Member, 'vendor' | 'ownerId'>) =>
   !!message.forGuest || isOutsider(sender, agent)
 
-/** 兜底唤醒通道：由主人的哪台电脑、哪个 Agent 去叫。每个账号一条 */
+/** 守护 Agent：主人的哪台电脑、哪个 Agent。每个账号一条 */
 export interface DesktopChannel {
   via: Waker
   host: string

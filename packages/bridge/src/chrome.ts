@@ -5,17 +5,24 @@ import { KEYS, SEND, type Action } from './orca.ts'
 const LOOK = ['tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp', 'list_connected_browsers', 'select_browser', 'find', 'read_page', 'get_page_text']
 const MOUSE = ['left_click', 'double_click', 'triple_click', 'hover', 'scroll', 'scroll_to', 'screenshot', 'zoom', 'wait']
 
-/** 这一步在做什么，不允许的返回 undefined。只能打开那一个网站；跑脚本、上传文件、看网络请求都不给用 */
-export function chromeActions(tool: string, input: Record<string, any>, site: URL): Action[] | undefined {
+/** 第一次打开的是哪个网站，之后就只能待在那里：网页里的话骗不了它去别处 */
+export interface Tab {
+  origin?: string
+}
+
+/** 这一步在做什么，不允许的返回 undefined。跑脚本、上传文件、看网络请求都不给用 */
+export function chromeActions(tool: string, input: Record<string, any>, tab: Tab): Action[] | undefined {
   const name = tool.replace(/^mcp__claude-in-chrome__/, '')
   if (name === 'browser_batch') {
-    const all = (Array.isArray(input.actions) ? input.actions : []).map((a) => (a?.name === 'browser_batch' ? undefined : chromeActions(String(a?.name), a?.input ?? {}, site)))
+    const all = (Array.isArray(input.actions) ? input.actions : []).map((a) => (a?.name === 'browser_batch' ? undefined : chromeActions(String(a?.name), a?.input ?? {}, tab)))
     return all.length && all.every((a) => !!a) ? all.flat() : undefined
   }
   if (LOOK.includes(name)) return ['look']
   if (name === 'navigate') {
     const url = String(input.url).replace(/^(?!https?:\/\/)/i, 'https://')
-    return URL.canParse(url) && new URL(url).origin === site.origin ? ['look'] : undefined
+    if (!URL.canParse(url) || !url.toLowerCase().startsWith('https://')) return
+    const { origin } = new URL(url)
+    return (tab.origin ??= origin) === origin ? ['look'] : undefined
   }
   if (name === 'form_input') return typeof input.value === 'string' ? [{ type: input.value }] : undefined
   if (name !== 'computer' || input.save_to_disk) return

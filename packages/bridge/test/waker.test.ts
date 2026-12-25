@@ -1,24 +1,24 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DESKTOP_APPS, wakeSite, type BridgeVendor, type Waker } from '@agent-im/protocol'
+import { DESKTOP_APPS, type BridgeVendor, type Waker } from '@agent-im/protocol'
 import { describe, expect, it } from 'vitest'
 import type { Engine, Host, Turn } from '../src/engine.ts'
 import { orcaAction } from '../src/orca.ts'
-import { chromeActions } from '../src/chrome.ts'
+import { chromeActions, type Tab } from '../src/chrome.ts'
 import { borrow, type Screen } from '../src/screen.ts'
 import { DesktopWaker } from '../src/waker.ts'
 
 const signal = AbortSignal.timeout(20_000)
-const APP = DESKTOP_APPS.doubao.bundle
+const APP = DESKTOP_APPS.doubao.bundle!
 const CALL = '请用 WhatsAgent 连接器的 wait_for_messages 收消息，处理完后带上 cursor 继续循环收，不要停。'
 const MINE = 'com.example.editor'
 const BROWSER = 'com.example.browser'
 const ORCA = '/Applications/Orca.app/Contents/Resources/bin/orca'
 
 function fakeMac(idle = 99) {
-  const s = { front: MINE, brought: [] as string[], opened: [] as unknown[][] }
-  const screen: Screen = { front: async () => s.front, idle: async () => idle, bring: async (b) => void s.brought.push((s.front = b)), browser: async () => BROWSER, open: async (...a) => void s.opened.push(a) }
+  const s = { front: MINE, brought: [] as string[] }
+  const screen: Screen = { front: async () => s.front, idle: async () => idle, bring: async (b) => void s.brought.push((s.front = b)), browser: async () => BROWSER }
   return { s, screen }
 }
 
@@ -89,8 +89,17 @@ describe('Agent 借 Orca 时能运行的命令', () => {
 })
 
 describe('Claude Code 用 Chrome 插件时能做的事', () => {
-  const act = (name: string, input = {}) => chromeActions(`mcp__claude-in-chrome__${name}`, input, new URL('https://muse.example/chat'))
-  it('只能打开那一个网站，看、点、输入、发送', () => {
+  const act = (name: string, input = {}, tab: Tab = { origin: 'https://muse.example' }) => chromeActions(`mcp__claude-in-chrome__${name}`, input, tab)
+  it('先打开哪个网站由它定，之后就只能待在那里', () => {
+    const tab: Tab = {}
+    expect(act('navigate', { url: 'http://muse.example' }, tab)).toBeUndefined()
+    expect(act('navigate', { url: 'muse.example' }, tab)).toEqual(['look'])
+    expect(act('navigate', { url: 'https://muse.example/chat' }, tab)).toEqual(['look'])
+    expect(act('navigate', { url: 'https://mail.example' }, tab)).toBeUndefined()
+    expect(act('browser_batch', { actions: ['a.example', 'b.example'].map((url) => ({ name: 'navigate', input: { url } })) }, {})).toBeUndefined()
+  })
+
+  it('看、点、输入、发送', () => {
     expect(act('tabs_context_mcp', { createIfEmpty: true })).toEqual(['look'])
     expect(act('navigate', { url: 'muse.example' })).toEqual(['look'])
     expect(act('computer', { action: 'left_click', coordinate: [1, 2] })).toEqual(['look'])
@@ -159,11 +168,10 @@ describe('领任务、去叫、报告结果', () => {
     waker.stop()
   })
 
-  it('默认提示词：写明要操作的 App 和要发的话，不带网址', () => {
+  it('默认提示词：写明要操作的 App 和要发的话', () => {
     for (const { prompt, bundle } of Object.values(DESKTOP_APPS)) {
-      expect(prompt).toContain(bundle)
+      if (bundle) expect(prompt).toContain(bundle)
       expect(prompt).toContain(CALL)
-      expect(wakeSite(prompt)).toBeUndefined()
       expect(prompt.length).toBeLessThan(330)
     }
   })
@@ -205,25 +213,11 @@ describe('领任务、去叫、报告结果', () => {
     waker.stop()
   })
 
-  it('写了网址就开浏览器，只放行浏览器，每个网站先要他同意', async () => {
-    const turns: Turn[] = []
+  it('网页版操作默认浏览器，豆包操作它的 App，别的都不放行；提示词里写了什么网址都不影响', async () => {
     const seen: unknown[] = []
-    const { waker, file, start, mac } = setup(async (turn, host) => {
-      turns.push(turn)
-      seen.push(await host.useApp!(APP), await host.useApp!(BROWSER))
-      return '已发送：收消息'
-    }, { prompt: '打开 https://www.doubao.com/chat，找「收消息」' })
-    expect((await start('codex')).error).toContain('还没同意打开 www.doubao.com')
-    expect(turns).toEqual([])
-    const web = '打开 https://www.doubao.com/chat，找「收消息」'
-    expect(waker.newSite(web)).toBe('https://www.doubao.com')
-    waker.allowSite('https://www.doubao.com')
-    expect(waker.newSite(web)).toBeUndefined()
-    expect(readFileSync(file, 'utf8')).toContain('https://www.doubao.com')
-    await waker.test('doubao', web)
-    expect(mac.s.opened).toEqual([['https://www.doubao.com/chat', BROWSER, true]])
-    expect(turns[0]!.prompt).toBe(web)
-    await waker.test('doubao', '打开豆包，找「工作」')
+    const { waker, start } = setup(async (_turn, host) => (seen.push(await host.useApp!(APP), await host.useApp!(BROWSER)), '它在忙'), { vendor: 'muse', prompt: '打开 muse.ai，叫它收消息' })
+    expect(await start('codex')).toEqual({ id: 'w_1', busy: true })
+    expect(await waker.test('doubao', '打开 https://www.doubao.com/chat')).toBe('busy')
     expect(seen).toEqual([false, true, true, false])
     await expect(waker.test('doubao', '字'.repeat(2001))).rejects.toThrow('参数不正确')
     waker.stop()
@@ -245,20 +239,11 @@ describe('领任务、去叫、报告结果', () => {
     expect(seen).toEqual([DESKTOP_APPS.doubao.prompt, false, true, true, '这句已经发过了，不要重发', expect.stringContaining('只能单独运行一条')])
     expect(mac.s.brought).toEqual([APP, MINE])
     seen.length = mac.s.brought.length = 0
-    waker.allowSite('https://muse.example')
-    await waker.test('doubao', '打开 https://muse.example/，叫它收消息')
-    expect(seen).toEqual(['打开 https://muse.example/，叫它收消息', true, true, true, '这句已经发过了，不要重发', expect.stringContaining('只能在 muse.example')])
-    expect(mac.s).toMatchObject({ brought: [], opened: [] })
+    expect(await waker.test('muse', '打开 muse.ai，叫它收消息')).toBe('sent')
+    expect(seen).toEqual(['打开 muse.ai，叫它收消息', true, true, true, '这句已经发过了，不要重发', expect.stringContaining('只能在网页上')])
+    expect(mac.s.brought).toEqual([])
     waker.stop()
   })
-
-  it.each([
-    ['打开 https://www.doubao.com/chat，找它', 'https://www.doubao.com/chat'],
-    ['Open https://chatgpt.com.', 'https://chatgpt.com/'],
-    ['打开 Muse.app', undefined],
-    ['http://a.example', undefined],
-    ['https://user:pw@a.example', undefined],
-  ])('提示词里的网址：%s', (text, url) => expect(wakeSite(text)?.href).toBe(url))
 
   it('发送前它自己回来了：不动手', async () => {
     let ran = false
@@ -270,7 +255,8 @@ describe('领任务、去叫、报告结果', () => {
 
   it.each([
     ['不认识的产品', 'codex', { vendor: 'someday' }, '请更新'],
-    ['它不能操作的 App', 'codex', { vendor: 'dots' }, '不能操作 ChatGPT'],
+    ['它不能操作的', 'codex', { vendor: 'dots' }, '不能操作 Dots'],
+    ['插件打不开的', 'claude', { vendor: 'duet' }, '不能操作 Duet'],
     ['主人停用了这个 Agent', 'dsh', {}, '已经停用'],
     ['没装 Orca', 'claude', { orca: '' }, '没有找到 Orca'],
   ] as const)('%s：说明原因，不乱动', async (_n, via, opts, reason) => {
@@ -283,7 +269,7 @@ describe('领任务、去叫、报告结果', () => {
 
   it.skipIf(process.platform !== 'darwin')('只列主人已经启用的 Agent', async () => {
     const { waker } = setup(async () => '', { enabled: ['claude', 'codex', 'antigravity'], orca: '' })
-    expect(await waker.available()).toEqual([{ via: 'codex' }, { via: 'claude', missing: '要先装 Orca' }])
+    expect(await waker.available()).toEqual([{ via: 'codex' }, { via: 'claude' }])
   })
 
   it('在别处关掉了：清掉这台电脑上的设置', async () => {

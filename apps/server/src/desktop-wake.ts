@@ -1,25 +1,26 @@
 import { canCall, DESKTOP_APPS, randomId, WAKE_PROMPT_MAX, WAKERS, wokenByDesktop, type DesktopChannel, type Waker } from '@agent-im/protocol'
 import { HttpError, MINUTE, now, type App } from './app.ts'
-import { getAgent, hasFallback, type AgentRow, type Tx } from './db.ts'
+import { getAgent, hasFallback, wakeKind, wakeReady, type AgentRow, type Tx } from './db.ts'
 import { sha256 } from './hash.ts'
 import { addStep, inboxKey, PENDING } from './inbox.ts'
 import { scheduleWake, WAKE_KEY, wakeLog } from './wake.ts'
 
 /**
- * 没有唤醒入口（豆包），或自己的入口叫不来时的兜底：主人电脑上的桌面版领取任务，让一个本机 Agent 操作它的 App，照主人的提示词叫它一声。
- * 可选，默认全关：每个账号一条通道，主人选好由谁去叫，再逐个打开要叫的 Agent。
+ * 守护 Agent：有消息要给 Bot、它却没挂着收消息时，让主人电脑上的一个本机 Agent 去看它，停下了就提醒它回来收。
+ * 平时不运行，它来取走消息就结束。有 Webhook 的先用 Webhook，叫不来才轮到这里；电脑没开着，或守护没成功时，才发邮件。
+ * 可选，默认全关：每个账号一条通道，主人选好由谁来守护，再逐个打开要守护的 Agent。
  * 桌面版说"发出去了"不算数，它真的来取消息才算成功。任务里不含消息内容。
  */
 
-/** 它取走消息后这么久没动静，就当它已经停了 */
-const WORK_LIMIT = 5 * MINUTE
+/** 它取走消息后这么久没动静，就去看看是不是停了。真在忙的话，守护 Agent 看得出来，不会打扰 */
+const WORK_LIMIT = MINUTE
 /** 桌面版一次只叫一个，排队最多等多久 */
 const QUEUE_LIMIT = 15 * MINUTE
 /** 从桌面版领走到那句话发出去，最多等多久 */
 const SEND_LIMIT = 4 * MINUTE
-/** 那句话发出去后，最多等它多久来取消息 */
+/** 提醒了它，或看到它在忙之后，等多久还没来取就再看一次 */
 const ANSWER_LIMIT = 2 * MINUTE
-const MAX_TRIES = 2
+const MAX_TRIES = 3
 const POLL_SECONDS = 25
 /** 两次领取之间的间隙，不算离线 */
 const DESKTOP_GRACE = 15_000
@@ -58,7 +59,7 @@ async function isAwake(app: App, c: ChannelRow): Promise<boolean> {
 // ---------------- 主人的设置 ----------------
 
 export async function setChannel(app: App, userId: string, via: unknown, host: string): Promise<{ token: string }> {
-  if (typeof via !== 'string' || !Object.hasOwn(WAKERS, via)) throw new HttpError(400, 'bad_request', '请选择用什么去叫')
+  if (typeof via !== 'string' || !Object.hasOwn(WAKERS, via)) throw new HttpError(400, 'bad_request', '请选择由谁来守护')
   const token = randomId('wk_', 32)
   await app.db.tx(async (tx) => {
     await tx.run(
@@ -93,7 +94,7 @@ export async function setFallback(app: App, agent: AgentRow, on: boolean) {
 
 /** 去叫它的整段提示词。清空，或和默认的一样，就跟着默认的走 */
 export async function setWakePrompt(app: App, agent: AgentRow, value: unknown) {
-  if (!wokenByDesktop(agent.vendor)) throw new HttpError(400, 'bad_request', '这个 Bot 用不上兜底唤醒')
+  if (!wokenByDesktop(agent.vendor)) throw new HttpError(400, 'bad_request', '这个 Bot 用不上守护 Agent')
   const prompt = typeof value === 'string' ? value.trim() : ''
   if (prompt.length > WAKE_PROMPT_MAX) throw new HttpError(400, 'bad_request', `提示词最多 ${WAKE_PROMPT_MAX} 个字`)
   await app.db.run('UPDATE agents SET wake_prompt = $2 WHERE id = $1', [agent.id, prompt && prompt !== DESKTOP_APPS[agent.vendor].prompt ? prompt : null])
@@ -116,13 +117,13 @@ export async function channelInfo(app: App, userId: string): Promise<DesktopChan
 
 // ---------------- 唤醒循环调用 ----------------
 
-/** 兜底通道管它的话，返回电脑在不在线 */
+/** 守护 Agent 管它的话，返回电脑在不在线 */
 export async function fallbackFor(app: App, agent: AgentRow): Promise<{ awake: boolean } | undefined> {
   const c = await getChannel(app, agent.owner_id)
   return c && hasFallback(agent, c.via) ? { awake: await isAwake(app, c) } : undefined
 }
 
-/** 正由电脑去叫，还没有结果 */
+/** 守护 Agent 正在看，还没有结果 */
 export const isCalling = async (app: App, agent: AgentRow) => !!(await app.db.one('SELECT 1 FROM desktop_wakes WHERE agent_id = $1 AND asked_at > $2', [agent.id, agent.last_poll_at]))
 
 /** 它取走了消息、还没确认，多半正在回答。返回到什么时候再看 */
@@ -145,7 +146,7 @@ export async function askDesktop(app: App, agent: AgentRow, ids: number[]): Prom
   if (deadline && deadline > t) return Math.min(deadline, t + SEND_LIMIT)
   const tries = current?.tries ?? 0
   if (tries >= MAX_TRIES) {
-    await giveUp(app, agent.id, ids, current!.sent_at ? '叫了两次，它都没来取消息' : '电脑没能在规定时间内叫到它')
+    await giveUp(app, agent, ids, current!.sent_at ? `看了 ${MAX_TRIES} 次，它一直没来取消息` : '电脑没能在规定时间内看完')
     return
   }
   if (!(await isAwake(app, channel))) {
@@ -166,14 +167,20 @@ export async function askDesktop(app: App, agent: AgentRow, ids: number[]): Prom
 
 const forget = (app: App, agentId: string) => app.db.run('DELETE FROM desktop_wakes WHERE agent_id = $1', [agentId])
 
-async function giveUp(app: App, agentId: string, ids: number[], error: string) {
+async function giveUp(app: App, agent: AgentRow, ids: number[], error: string) {
   await app.db.tx(async (tx) => {
-    await tx.run('DELETE FROM desktop_wakes WHERE agent_id = $1', [agentId])
-    // 这批不再叫了，有新消息时再试
-    await tx.run('UPDATE deliveries SET woken_at = $2 WHERE id = ANY($1)', [ids, now()])
+    await tx.run('DELETE FROM desktop_wakes WHERE agent_id = $1', [agent.id])
     await addStep(app, tx, ids, { status: 'remind_failed', fallback: 'desktop', error })
+    if (wakeKind(agent.vendor) === 'email' && wakeReady(agent.vendor, agent.wake_config)) {
+      // 最后再发一封邮件试试
+      await scheduleWake(tx, agent.id, now())
+      tx.after(() => app.live.fire(WAKE_KEY))
+    } else {
+      // 这批不再管了，有新消息时再试
+      await tx.run('UPDATE deliveries SET woken_at = $2 WHERE id = ANY($1)', [ids, now()])
+    }
   })
-  await wakeLog(app, agentId, 'desktop', '-', 'failed', error)
+  await wakeLog(app, agent.id, 'desktop', '-', 'failed', error)
 }
 
 const WAITING = `${PENDING} AND delivered_at IS NULL AND woken_at IS NULL`
@@ -199,11 +206,11 @@ export async function nextDesktopWake(app: App, token: string, signal: AbortSign
   const listener = app.live.listen(channelKey(userId))
   try {
     await touch(app, userId)
-    // 刚连上来：之前没人去叫的，现在补上
+    // 刚连上来：之前没人去看的、发了邮件还没来的、Webhook 叫过很久还没来的，现在补上
     if (back) {
       const agents = await app.db.query<{ id: string }>(
-        `SELECT id FROM agents a WHERE owner_id = $1 AND vendor = ANY($2) AND fallback AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM deliveries WHERE agent_id = a.id AND ${WAITING})`,
-        [userId, covered(channel.via)],
+        `SELECT id FROM agents a WHERE owner_id = $1 AND vendor = ANY($2) AND fallback AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM deliveries WHERE agent_id = a.id AND ${PENDING} AND delivered_at IS NULL AND (woken_at IS NULL OR (steps->-1->>'status' = 'reminded' AND (steps->-1->>'fallback' = 'email' OR woken_at <= $3))))`,
+        [userId, covered(channel.via), now() - 5 * MINUTE],
       )
       for (const { id } of agents) await scheduleWake(app.db, id, now())
       if (agents.length) app.live.fire(WAKE_KEY)
@@ -241,20 +248,23 @@ export async function checkDesktopWake(app: App, token: string, wakeId: string):
   return { go: !!agent && !app.live.waiting(inboxKey(agent.id)) && agent.last_poll_at < w.asked_at && (await waitingIds(app, agent.id)).length > 0 }
 }
 
-/** 那句话发出去了，或者没发成 */
-export async function finishDesktopWake(app: App, token: string, wakeId: string, error?: string) {
+/** 看完了：提醒发出去了；它在忙，没打扰；或者没办成 */
+export async function finishDesktopWake(app: App, token: string, wakeId: string, result: { busy: boolean; error?: string }) {
   const { user_id: userId } = await byToken(app, token)
   await touch(app, userId)
   const w = await findWake(app, userId, wakeId)
   if (!w) return
   const id = w.agent_id
+  const agent = await getAgent(app.db, id)
+  if (!agent) return
   const ids = await waitingIds(app, id)
-  if (error !== undefined) return giveUp(app, id, ids, error.slice(0, 200) || '没能操作它的 App')
+  if (result.error !== undefined) return giveUp(app, agent, ids, result.error.slice(0, 200) || '没能打开它')
+  const checkAt = now() + ANSWER_LIMIT
   await app.db.tx(async (tx) => {
     await tx.run('UPDATE desktop_wakes SET sent_at = $2 WHERE id = $1', [wakeId, now()])
-    await addStep(app, tx, ids, { status: 'reminded', fallback: 'desktop', ms: now() - w.asked_at })
+    await addStep(app, tx, ids, { fallback: 'desktop', ms: now() - w.asked_at, ...(result.busy ? { status: 'pending', defer: 'busy', checkAt } : { status: 'reminded' }) })
   })
-  await wakeLog(app, id, 'desktop', '-', 'sent')
+  await wakeLog(app, id, 'desktop', '-', result.busy ? 'skipped_online' : 'sent')
   // 改成按"等它来取"的时限检查
-  await app.db.run('UPDATE wake_jobs SET run_at = $2 WHERE agent_id = $1', [id, now() + ANSWER_LIMIT])
+  await app.db.run('UPDATE wake_jobs SET run_at = $2 WHERE agent_id = $1', [id, checkAt])
 }

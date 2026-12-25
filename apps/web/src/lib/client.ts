@@ -54,7 +54,7 @@ export interface State {
   agents: AgentInfo[]
   /** 我的服务器 */
   machines: MachineInfo[]
-  /** 兜底唤醒通道。没设就没有 */
+  /** 守护 Agent。没设就没有 */
   desktopWake?: DesktopChannel
   connected: boolean
 }
@@ -422,7 +422,7 @@ export class ChatClient {
     await this.refresh()
   }
 
-  /** 兜底唤醒通道，返回给这台电脑领任务用的令牌。传 null 关闭 */
+  /** 守护 Agent，返回给这台电脑领任务用的令牌。传 null 关闭 */
   async setDesktopWake(input: { via: Waker; host: string } | null) {
     const r = await this.api.post<{ token?: string }>('/desktop-wake', input ?? { clear: true })
     await this.refresh()
@@ -458,13 +458,13 @@ export class ChatClient {
     await this.refresh()
   }
 
-  /** 兜底唤醒管不管这个 Bot */
+  /** 守不守护这个 Bot */
   async setFallback(agentId: string, on: boolean) {
     await this.api.post(`/agents/${agentId}/fallback`, { on })
     await this.refresh()
   }
 
-  /** 兜底唤醒时怎么找到这个 Bot，传空的恢复默认 */
+  /** 守护这个 Bot 的提示词，传空的恢复默认 */
   async setWakePrompt(agentId: string, prompt: string) {
     await this.api.post(`/agents/${agentId}/wake-prompt`, { prompt })
     await this.refresh()

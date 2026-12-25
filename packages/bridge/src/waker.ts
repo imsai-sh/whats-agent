@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { canCall, DESKTOP_APPS, WAKE_PROMPT_MAX, WAKERS, wakeSite, wokenByDesktop, type BridgeVendor, type DesktopVendor, type LocalWaker, type Waker } from '@agent-im/protocol'
-import { chromeActions } from './chrome.ts'
+import { canCall, DESKTOP_APPS, VENDORS, WAKE_PROMPT_MAX, WAKERS, wokenByDesktop, type BridgeVendor, type DesktopVendor, type LocalWaker, type Waker } from '@agent-im/protocol'
+import { chromeActions, type Tab } from './chrome.ts'
 import type { Engine, Host, Sent } from './engine.ts'
 import { sleep, type Fetch } from './im.ts'
 import { findOrca, orcaAction, type Action } from './orca.ts'
@@ -9,10 +9,10 @@ import { borrow, screen, type Screen } from './screen.ts'
 import type { Vault } from './store.ts'
 
 /**
- * 兜底唤醒：服务器派来任务，由主人选的 Agent 用 Computer Use 打开那个 Bot 的 App，替主人叫它一声。
- * 去哪里、怎么找、发什么都写在一段提示词里，主人能整段改，Agent 收到的就是原文，这边不加任何话。
- * 提示词里有网址就改用浏览器打开网页版，每个网站要主人先在这台电脑上同意。
- * 网页版：Claude Code 用 Chrome 里的 Claude 插件，在后台做；其他的操作默认浏览器。
+ * 守护 Agent：Bot 有消息没来取时，服务器派来任务，由主人选的 Agent 打开它的网页（豆包是 App）看一眼，
+ * 它没在循环收消息就提醒它。平时不运行。
+ * 去哪里、怎么找、发什么都写在一段提示词里，主人能整段改，Agent 收到的就是原文，这边不加任何话，也不去解析。
+ * Claude Code 用 Chrome 里的 Claude 插件，在后台做；其他的操作默认浏览器。
  * 这边用代码管住：只能碰那一个 App 或网站，同一句不发两遍
  */
 
@@ -23,8 +23,6 @@ interface Saved {
   server: string
   token: string
   via: Waker
-  /** 主人同意过在浏览器里打开的网站 */
-  sites?: string[]
 }
 
 interface Running {
@@ -86,17 +84,16 @@ export class DesktopWaker {
     const orca = await this.orca()
     return (Object.keys(WAKERS) as Waker[])
       .filter((via) => enabled.includes(via))
-      .map((via) => ({ via, ...(via === 'codex' || orca ? {} : { missing: '要先装 Orca' }) }))
+      .map((via) => ({ via, ...(via === 'codex' || via === 'claude' || orca ? {} : { missing: '要先装 Orca' }) }))
   }
 
   private orca() {
     return (this.opts.orca ?? findOrca)()
   }
 
-  set(input: Omit<Saved, 'sites'>) {
+  set(input: Saved) {
     this.stop()
-    const { sites } = this.saved ?? {}
-    this.saved = { ...input, ...(sites ? { sites } : {}) }
+    this.saved = input
     this.save()
     this.launch(this.saved)
     this.opts.onChange()
@@ -110,24 +107,12 @@ export class DesktopWaker {
     this.opts.onChange()
   }
 
-  /** 提示词要打开的网站里，主人还没同意过的 */
-  newSite(prompt: string): string | undefined {
-    const site = wakeSite(prompt)
-    return site && !this.saved?.sites?.includes(site.origin) ? site.origin : undefined
-  }
-
-  allowSite(origin: string) {
-    if (!this.saved) throw new Error('还没有设置')
-    this.saved.sites = [...(this.saved.sites ?? []), origin]
-    this.save()
-  }
-
   /** 主人点了「试一次」。custom：他写的提示词 */
-  async test(vendor: unknown, custom?: unknown) {
+  async test(vendor: unknown, custom?: unknown): Promise<'sent' | 'busy'> {
     if (!this.saved || !this.running) throw new Error('还没有设置')
     if (typeof vendor !== 'string' || !wokenByDesktop(vendor)) throw new Error('参数不正确')
     if (custom !== undefined && (typeof custom !== 'string' || custom.length > WAKE_PROMPT_MAX)) throw new Error('参数不正确')
-    await this.call(this.saved, this.running, vendor, custom, async () => true)
+    return this.call(this.saved, this.running, vendor, custom, async () => true)
   }
 
   private launch(w: Saved) {
@@ -145,11 +130,11 @@ export class DesktopWaker {
         try {
           // 服务器比这台电脑上的版本新时，可能派来还不会操作的
           if (!wokenByDesktop(vendor)) throw new Error('这台电脑上的 WhatsAgent 还不会叫它，请更新')
-          await this.call(w, r, vendor, prompt, async () => (await this.api<{ go: boolean }>(w, 'check', { id }, signal)).go)
-          await this.api(w, 'done', { id }, signal)
+          const result = await this.call(w, r, vendor, prompt, async () => (await this.api<{ go: boolean }>(w, 'check', { id }, signal)).go)
+          await this.api(w, 'done', { id, ...(result === 'busy' ? { busy: true } : {}) }, signal)
         } catch (e) {
           if (signal.aborted || e instanceof Gone) throw e
-          this.opts.log(`没能叫到它：${(e as Error).message}`)
+          this.opts.log(`没能提醒它：${(e as Error).message}`)
           await this.api(w, 'done', { id, error: (e as Error).message }, signal)
         }
       } catch (e) {
@@ -161,7 +146,7 @@ export class DesktopWaker {
     }
   }
 
-  private call(w: Saved, r: Running, vendor: DesktopVendor, custom: string | undefined, go: () => Promise<boolean>): Promise<void> {
+  private call(w: Saved, r: Running, vendor: DesktopVendor, custom: string | undefined, go: () => Promise<boolean>): Promise<'sent' | 'busy'> {
     const work = this.queue.then(async () => {
       const signal = AbortSignal.any([r.stop.signal, AbortSignal.timeout(LIMIT)])
       signal.throwIfAborted()
@@ -169,8 +154,9 @@ export class DesktopWaker {
       delete r.errors[vendor]
       this.opts.onChange()
       try {
-        if (!(await go())) return
-        await this.send(w, vendor, custom || DESKTOP_APPS[vendor].prompt, go, signal)
+        // 它已经自己回来了
+        if (!(await go())) return 'busy' as const
+        return await this.send(w, vendor, custom || DESKTOP_APPS[vendor].prompt, go, signal)
       } catch (e) {
         const error = signal.aborted && !r.stop.signal.aborted ? new Error('用了太久，已经停下') : (e as Error)
         r.errors[vendor] = error.message
@@ -184,28 +170,26 @@ export class DesktopWaker {
     return work
   }
 
-  private async send({ via, sites }: Saved, vendor: DesktopVendor, prompt: string, go: () => Promise<boolean>, signal: AbortSignal) {
-    if (!this.opts.enabled().includes(via)) throw new Error(`${WAKERS[via]} 已经停用，请换一个去叫`)
-    const own = DESKTOP_APPS[vendor]
-    if (!canCall(via, vendor)) throw new Error(`${WAKERS[via]} 不能操作 ${own.app}，请换一个去叫`)
+  private async send({ via }: Saved, vendor: DesktopVendor, prompt: string, go: () => Promise<boolean>, signal: AbortSignal): Promise<'sent' | 'busy'> {
+    if (!this.opts.enabled().includes(via)) throw new Error(`${WAKERS[via]} 已经停用，请换一个`)
+    const { bundle: app } = DESKTOP_APPS[vendor]
+    if (!canCall(via, vendor)) throw new Error(`${WAKERS[via]} 不能操作 ${VENDORS[vendor].label}，请换一个`)
     const mac = this.opts.screen ?? screen
-    const site = wakeSite(prompt)
-    if (site && !sites?.includes(site.origin)) throw new Error(`还没同意打开 ${site.host}，在这台电脑上点一次「试一次」`)
     const cwd = join(this.opts.home, '.waker')
     mkdirSync(cwd, { recursive: true })
     const engine = this.opts.engines[via]
     const once = guard(go)
     const work = async (): Promise<Sent> => {
-      if (site && engine.operate)
-        return engine.operate({ prompt, cwd, signal }, true, async (tool, input) => once(chromeActions(tool, input, site), `只能在 ${site.host} 上看、点和输入文字`))
-      const browser = site && (await mac.browser())
-      if (site && !browser) throw new Error('没有找到默认浏览器')
-      const apps = browser ? [browser] : [own.bundle, own.app]
-      const bundle = apps[0]!
+      if (!app && engine.operate) {
+        const tab: Tab = {}
+        return engine.operate({ prompt, cwd, signal }, true, async (tool, input) => once(chromeActions(tool, input, tab), `只能在${tab.origin ? ` ${tab.origin} ` : '网页'}上看、点和输入文字`))
+      }
+      const bundle = app ?? (await mac.browser())
+      if (!bundle) throw new Error('没有找到默认浏览器')
+      const apps = app ? [app, VENDORS[vendor].label] : [bundle]
       const orca = via === 'codex' ? undefined : await this.orca()
       if (via !== 'codex' && !orca) throw new Error('没有找到 Orca，请先安装')
       const run = async (signal: AbortSignal): Promise<Sent> => {
-        if (site) await mac.open(site.href, bundle, !orca)
         if (orca && engine.operate)
           return engine.operate({ prompt, cwd, signal }, false, async (tool, input) => {
             const action = tool === 'Bash' ? orcaAction(String(input.command), orca, apps) : undefined
@@ -216,8 +200,10 @@ export class DesktopWaker {
       // Codex 自带的能在后台做；借 Orca 的要把那个 App 放在前面，所以等主人离开一会儿，他一回来就停
       return orca ? borrow(bundle, mac, signal, run, { pause: 10, yields: true }) : run(signal)
     }
-    const { sent, reason } = await work()
+    const { sent, busy, reason } = await work()
+    if (busy && !sent) return 'busy'
     if (!sent) throw new Error((reason || '它没有说明结果').slice(0, 150))
+    return 'sent'
   }
 
   private async api<T>(w: Saved, path: string, body: object, signal: AbortSignal): Promise<T> {
@@ -238,7 +224,7 @@ export class DesktopWaker {
       return { ...w, token: this.opts.vault.open(w.token) }
     } catch (e) {
       // 解不开就当没设置过，主人重新选一次即可
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.opts.log(`读不出兜底唤醒的设置：${(e as Error).message}`)
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') this.opts.log(`读不出守护 Agent 的设置：${(e as Error).message}`)
       return
     }
   }
@@ -259,7 +245,8 @@ class Gone extends Error {}
 /** 只能从回答里看发没发出去。怎么回答写在提示词里，主人可能改过，所以认得宽一些 */
 function said(answer: string): Sent {
   const failed = /没有发送[:：]?\s*(.*)/.exec(answer)
-  return { sent: !failed && /已发送|已发出|已经发|发送成功/.test(answer), reason: failed?.[1] || answer.trim().split('\n').at(-1) || '' }
+  const sent = !failed && /已发送|已发出|已经发|发送成功/.test(answer)
+  return { sent, busy: !sent && !failed && /它在忙/.test(answer), reason: failed?.[1] || answer.trim().split('\n').at(-1) || '' }
 }
 
 type Once = (actions: Action[] | undefined, why: string) => Promise<true | string>
@@ -274,7 +261,7 @@ function guard(go: () => Promise<boolean>): Once {
       if (action === 'look') continue
       if (action !== 'send' && sent.has(action.type)) return '这句已经发过了，不要重发'
       if (action !== 'send' && typed.length >= 4) return '写了太多次，先停下'
-      if (!(await go())) return '它已经回来了，不用叫了'
+      if (!(await go())) return '它已经回来了，不用提醒了'
       if (action === 'send') for (const t of typed) sent.add(t)
       else typed.push(action.type)
     }

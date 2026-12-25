@@ -16,9 +16,11 @@ export interface Engine {
   folders(): Promise<Folder[]>
 }
 
-/** 那句话发出去了没有，没有的话是为什么 */
+/** 提醒发出去了没有，没有的话是为什么 */
 export interface Sent {
   sent: boolean
+  /** 它在收消息或正在干活，用不着提醒 */
+  busy?: boolean
   reason: string
 }
 

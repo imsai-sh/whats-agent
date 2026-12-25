@@ -61,7 +61,6 @@ function start() {
   handle('allowWaker', allowWaker)
   handle('setWaker', setWaker)
   handle('removeWaker', () => bridge.waker.remove())
-  handle('allowWakePrompt', allowWakePrompt)
   handle('testWaker', (input: { vendor?: unknown; prompt?: unknown } | undefined) => bridge.waker.test(input?.vendor, input?.prompt))
   handle('setTheme', (theme: Theme) => {
     if (!THEMES.includes(theme)) throw new Error('参数不正确')
@@ -147,16 +146,17 @@ async function connect(input: { vendor?: unknown; id?: unknown; code?: unknown }
 
 let allowedWaker: Waker | undefined
 
-/** 网页只能选用哪种方式和写提示词。能操作哪些 App 写死在这边；要在浏览器里打开的网站，见 allowWakePrompt */
+/** 网页只能选用哪种方式和写提示词。要用到他的浏览器和登录，所以先说清楚 */
 async function allowWaker(input: { via?: unknown } | undefined) {
   const via = input?.via
   if (typeof via !== 'string' || !Object.hasOwn(WAKERS, via)) throw new Error('参数不正确')
   const name = WAKERS[via as Waker]
-  const apps = (Object.keys(DESKTOP_APPS) as DesktopVendor[]).filter((v) => canCall(via as Waker, v)).map((v) => DESKTOP_APPS[v].app)
-  const front = via === 'codex' ? '' : '\n\n会在你离开电脑时把那个 App 切到前面，你一回来就停。'
+  const bots = (Object.keys(DESKTOP_APPS) as DesktopVendor[]).filter((v) => canCall(via as Waker, v))
+  const names = (app: boolean) => bots.filter((v) => !!DESKTOP_APPS[v].bundle === app).map((v) => VENDORS[v].label).join('、')
+  const front = via === 'codex' ? '' : `\n\n${via === 'claude' ? `网页用 Chrome 里的 Claude 插件在后台操作；${names(true)}` : '它'}要占用屏幕，会等你离开电脑时才做，你一回来就停。`
   const ok = await confirm(
-    `让 ${name} 替你叫醒离线的 Bot？`,
-    `Bot 离线又叫不醒时，${name} 会操作它的桌面 App（${apps.join('、')}），按你在兜底唤醒里写的提示词，以你的名义发消息叫它回来。${front}`,
+    `让 ${name} 当守护 Agent？`,
+    `Bot 有新消息却没在收时，${name} 会用你的浏览器和已登录的账号打开它的网页（${names(false)}），或操作它的桌面 App（${names(true)}），按你写的提示词，以你的名义提醒它。过程中它能看到打开的页面。${front}`,
   )
   allowedWaker = ok ? (via as Waker) : undefined
   return ok
@@ -166,21 +166,6 @@ function setWaker(input: { via?: unknown; token?: unknown } | undefined) {
   if (typeof input?.token !== 'string' || !allowedWaker || input.via !== allowedWaker) throw new Error('参数不正确')
   bridge.waker.set({ via: allowedWaker, server: server.origin, token: input.token })
   allowedWaker = undefined
-}
-
-/** 主人的提示词要打开网页版：去叫的 Agent 会碰到他的浏览器，所以每个网站先问一次 */
-async function allowWakePrompt(input: { prompt?: unknown } | undefined) {
-  const via = bridge.waker.state()?.via
-  if (typeof input?.prompt !== 'string' || !via) throw new Error('参数不正确')
-  const origin = bridge.waker.newSite(input.prompt)
-  if (!origin) return true
-  const host = new URL(origin).host
-  const ok = await confirm(
-    `允许 ${WAKERS[via]} 在浏览器里打开 ${host}？`,
-    `叫醒这个 Bot 时，它会用你的浏览器和已登录的账号打开 ${host}，按提示词发消息。过程中它能看到${via === 'claude' ? '这个网页' : '浏览器窗口'}里的内容。`,
-  )
-  if (ok) bridge.waker.allowSite(origin)
-  return ok
 }
 
 /** 插件跟着桌面版更新。要重启它们的 Gateway，所以先问 */

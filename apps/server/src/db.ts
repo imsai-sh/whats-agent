@@ -185,7 +185,9 @@ export async function getMembers(sql: Sql, ...conversationIds: string[]): Promis
     [conversationIds],
   )
   return rows.map((r) => {
-    const via = wakeReady(r.vendor, r.wake_config) ? (wakeKind(r.vendor) as WakeVia) : hasFallback(r as AgentRow, r.via) ? 'desktop' : undefined
+    const own = wakeReady(r.vendor, r.wake_config) ? (wakeKind(r.vendor) as WakeVia) : undefined
+    // 先 Webhook，再守护 Agent，最后邮件
+    const via = own !== 'webhook' && hasFallback(r as AgentRow, r.via) ? 'desktop' : own
     return {
     conversationId: r.conversation_id,
     readSeq: r.read_seq,
@@ -224,10 +226,10 @@ export const wakeKind = (vendor?: string) => (VENDORS as Record<string, { wake: 
 /** 上报了唤醒邮箱但还没验证（验证前不发唤醒邮件） */
 export const wakeUnverified = (a: AgentRow) => !!a.wake_config?.email && !a.wake_config.emailVerifiedAt
 
-/** 主人的兜底通道管不管它。via：主人选了谁去叫 */
+/** 主人的守护 Agent 管不管它。via：主人选了谁 */
 export const hasFallback = (agent: Pick<AgentRow, 'vendor' | 'fallback'>, via?: Waker | null) => !!via && agent.fallback && canCall(via, agent.vendor)
 
-/** 它自己的唤醒入口能不能用：已上报唤醒地址（邮箱要已验证）。不包括兜底通道 */
+/** 它自己的唤醒入口能不能用：已上报唤醒地址（邮箱要已验证）。不包括守护 Agent */
 export function wakeReady(vendor: string | undefined, cfg: WakeConfig | null): boolean {
   const kind = wakeKind(vendor)
   if (kind === 'none' || !cfg) return false
