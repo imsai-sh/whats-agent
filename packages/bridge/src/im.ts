@@ -29,6 +29,17 @@ export async function pair(fetch: Fetch, server: string, code: string, vendor: V
   return { server, token: data.token, agentId: data.agent_id!, name: data.name! }
 }
 
+/** Orca 的 Bot 自己连 WhatsAgent，要主人授权。先记下这个接入码是给这台机器上哪个 Bot 的，接好后就知道它在哪 */
+export async function place(fetch: Fetch, server: string, code: string, id: string): Promise<void> {
+  const r = await fetch(`${server}/api/agent/place`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, id, name: await machineName(), device: await machineId() }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!r.ok) throw new Rejected(((await r.json().catch(() => ({}))) as { message?: string }).message ?? `接入失败（HTTP ${r.status}）`)
+}
+
 /** 工具返回的一段内容 */
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string } | { type: 'resource'; resource: { blob: string } }
 

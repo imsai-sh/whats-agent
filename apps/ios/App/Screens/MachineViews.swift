@@ -152,17 +152,35 @@ struct MachineView: View {
 private struct MachineAgents: View {
     @Environment(Store.self) private var store
     var machine: Machine
+    @State private var open = false
 
     var body: some View {
         let rows = machine.rows(store.agents)
+        let orca = rows.filter { $0.found.vendor == "orca" }
+        let others = rows.filter { $0.found.vendor != "orca" }
         VStack(spacing: 0) {
             if rows.isEmpty {
                 Text(machine.online ? "没找到 Agent。在服务器上装好并登录后，会自动出现。" : "连上后会列出上面的 Agent。")
                     .font(.subheadline).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14)
             }
-            ForEach(rows) { r in
+            ForEach(others) { r in
                 MachineAgentRow(machine: machine, row: r)
-                if r.id != rows.last?.id { Divider() }
+                if r.id != others.last?.id || !orca.isEmpty { Divider() }
+            }
+            // Orca 里常有很多 Bot，收进一组，点开才展开
+            if !orca.isEmpty {
+                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                    HStack(spacing: 12) {
+                        Avatar(name: "Orca", id: "orca", kind: .agent, vendor: "orca", size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Orca").font(.headline)
+                            Text("\(orca.count) 个 Bot").font(.caption).foregroundStyle(Theme.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary).rotationEffect(.degrees(open ? 90 : 0))
+                    }.padding(.vertical, 12).contentShape(.rect)
+                }.buttonStyle(.plain).accessibilityValue(open ? "已展开" : "已收起")
+                if open { ForEach(orca) { MachineAgentRow(machine: machine, row: $0).padding(.leading, 52) } }
             }
         }.padding(.horizontal, 16).card()
     }
@@ -175,27 +193,36 @@ private struct MachineAgentRow: View {
     /// 正在切换到的状态。先拨过去，没成再弹回来
     @State private var target: Bool?
     @State private var note: String?
+    /// 要发给 Orca Bot 的话
+    @State private var prompt: String?
+    @State private var copied = false
     @State private var asking = false
     @State private var runner = Runner()
 
     private var vendor: Vendor { .of(row.found.vendor) }
     private var on: Bool { row.bot?.enabled ?? false }
+    private var inOrca: Bool { vendor.id == "orca" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Avatar(name: row.name, id: row.id, kind: .agent, vendor: vendor.id, size: 40)
+                // 组里都是同一个图标，不重复显示
+                if !inOrca { Avatar(name: row.name, id: row.id, kind: .agent, vendor: vendor.id, size: 40) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name).font(.headline).lineLimit(1)
-                    Text(hint).font(.caption).foregroundStyle(row.bot?.error != nil && on ? Theme.amber : Theme.secondary).lineLimit(2)
+                    Text(row.name).font(inOrca ? .body : .headline).lineLimit(1)
+                    if !hint.isEmpty { Text(hint).font(.caption).foregroundStyle(row.bot?.error != nil && on ? Theme.amber : Theme.secondary).lineLimit(2) }
                 }
                 Spacer(minLength: 8)
                 control
             }
-            if let note { Text(note).font(.footnote).foregroundStyle(Theme.amber) }
+            if let note, !(prompt != nil && row.connected) { Text(note).font(.footnote).foregroundStyle(Theme.amber) }
+            if let prompt, !row.connected {
+                Button(copied ? "已复制" : "复制提示词", systemImage: copied ? "checkmark" : "doc.on.doc") { UIPasteboard.general.string = prompt; copied = true }
+                    .buttonStyle(.glass).font(.subheadline)
+            }
             ErrorText(text: runner.error)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, inOrca ? 7 : 12)
         .confirmationDialog(vendor.isLocal ? "停用「\(row.name)」？" : "接入「\(row.name)」？", isPresented: $asking, titleVisibility: .visible) {
             if vendor.isLocal { Button("停用", role: .destructive) { apply(false) } } else { Button("接入") { apply(true) } }
         } message: {
@@ -214,12 +241,13 @@ private struct MachineAgentRow: View {
         } else if runner.busy {
             ProgressView()
         } else {
-            Button("接入") { asking = true }.buttonStyle(.glass).font(.subheadline.weight(.medium)).disabled(!machine.online)
+            Button("接入") { if inOrca { apply(true) } else { asking = true } }.buttonStyle(.glass).font(.subheadline.weight(.medium)).disabled(!machine.online)
         }
     }
 
     private var hint: String {
         if runner.busy { return target == false ? "正在停用…" : "正在接入，别的先忙着…" }
+        if inOrca { return row.connected ? "已接入" : "" }
         if !vendor.isLocal { return row.connected ? "已接入" : "\(vendor.label) 里的 Bot\(row.found.elsewhere.map { "，现在接在 \($0)" } ?? "")" }
         guard let bot = row.bot, bot.enabled else { return "未启用" }
         return bot.error ?? (bot.working > 0 ? "正在干活" : "已启用")
@@ -228,13 +256,17 @@ private struct MachineAgentRow: View {
     private func apply(_ next: Bool) {
         target = next
         note = nil
+        prompt = nil
+        copied = false
         runner.run {
             defer { target = nil }
-            if let bot = row.bot {
-                note = try await store.operate(machine.id, ["agentId": .string(bot.agentId), "enabled": .bool(next)])
+            let r = if let bot = row.bot {
+                try await store.operate(machine.id, ["agentId": .string(bot.agentId), "enabled": .bool(next)])
             } else {
-                note = try await store.operate(machine.id, ["vendor": .string(row.found.vendor), "agent": .string(row.found.id)])
+                try await store.operate(machine.id, ["vendor": .string(row.found.vendor), "agent": .string(row.found.id)])
             }
+            note = r.note
+            prompt = r.prompt
         }
     }
 }

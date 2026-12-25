@@ -15,6 +15,8 @@ import { rejects, until, useServer } from './harness.ts'
 /** 服务器上的常驻程序对着真实服务端跑，只把 Agent 换成脚本 */
 const files = mkdtempSync(join(tmpdir(), 'agent-im-machine-'))
 const bridgeFile = join(files, 'whatsagent.mjs')
+// 不去查真的 Orca
+process.env.AGENT_IM_ORCA = join(import.meta.dirname, '../../../packages/bridge/test/fakes/orca')
 const t = useServer({ bridgeFile })
 const stops: (() => Promise<unknown>)[] = []
 afterAll(() => Promise.all(stops.map((s) => s())))
@@ -62,6 +64,31 @@ it('在客户端里打开开关就接好，能聊天；关掉就停，再打开�
   await s.owner.send(dm, '还在吗')
   await s.toggle({ agentId, enabled: true })
   await until(async () => (await s.owner.messages(dm)).filter((m) => m.body?.text === '好了').length === 2)
+})
+
+it('Orca 的 Bot：在哪台机器下面点的接入，授权后就在哪台上，后面不用再报', async () => {
+  const s = await setup()
+  const mine = async (id: string) => (await s.owner.get('/agents')).agents.find((a: { id: string }) => a.id === id)
+  const pair = (code: string) => t.api('/agent/pair', { method: 'POST', json: { code } })
+
+  // 服务器上的：主人在客户端里点
+  const { code, prompt, agentId } = await s.toggle({ vendor: 'orca', agent: 'b-1' })
+  expect(agentId).toBeUndefined()
+  expect(prompt).toContain(code)
+  const first = await pair(code)
+  const { name } = await s.info()
+  expect(await mine(first.agent_id)).toMatchObject({ vendor: 'orca', name: '巡检', machine: name, localId: 'b-1' })
+
+  // 这台电脑上的：桌面版的接入程序先记下机器
+  const next = await s.owner.post('/pairings', { vendor: 'orca', name: '第二个' })
+  expect(await s.bridge.connect({ server: t.url, code: next.code, vendor: 'orca', id: 'b-1' })).toEqual({})
+  const second = await pair(next.code)
+  expect(await mine(second.agent_id)).toMatchObject({ machine: (await machineName()).slice(0, 40), localId: 'b-1' })
+
+  // 用过的接入码、别家的 Bot 都不行
+  await expect(s.bridge.connect({ server: t.url, code: next.code, vendor: 'orca', id: 'b-1' })).rejects.toThrow('接入码无效')
+  const grok = await s.owner.post('/pairings', { vendor: 'grok', name: 'g' })
+  await expect(s.bridge.connect({ server: t.url, code: grok.code, vendor: 'orca', id: 'b-1' })).rejects.toThrow('参数不正确')
 })
 
 it('改名后上面的 Bot 跟着显示新名字；没扫描到的、别人的都开不了', async () => {
@@ -133,8 +160,11 @@ it('名字听服务器上的程序的；换了主机名还是这台，主人起�
   const rename = (name: string) => t.api(`/machines/${id}`, { method: 'PATCH', token: owner.token, json: { name } })
   const sync = async (device: string | undefined, name: string | undefined, shown: string) => {
     const abort = new AbortController()
+    // 名字可能本来就对，得等这次真的处理完
+    await t.app.db.run('UPDATE machines SET last_poll_at = 0 WHERE id = $1', [id])
     const poll = t.api('/machine/sync', { method: 'POST', token, signal: abort.signal, json: { found: [], bots: [], name, device } }).catch(() => {})
-    await until(async () => (await machines(owner))[0]!.name === shown)
+    await until(async () => (await machines(owner))[0]!.online)
+    expect((await machines(owner))[0]!.name).toBe(shown)
     abort.abort()
     await poll
   }

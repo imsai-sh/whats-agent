@@ -1,10 +1,17 @@
 import { useState } from 'react'
 import type { ConversationSummary, Member } from '@agent-im/protocol'
 import type { ChatClient } from '../lib/client.ts'
-import { deafTo, useClientState } from '../lib/view.ts'
+import { deafTo, shortMachine, useClientState } from '../lib/view.ts'
 import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
 import { AddMembersDialog, InviteDialog, NotifyModePicker, type Pick } from './Dialogs.tsx'
-import { Icon, MachineTag, Switch, useAsync, type Point } from './ui.tsx'
+import { Icon, Switch, useAsync, type Point } from './ui.tsx'
+
+/** 成员名字下面那行：哪家的、谁的、在哪台机器上。名字里已经写了是哪家的就不重复 */
+function about(m: Member, me: string, machine?: string) {
+  if (m.seat) return `临时参会 · ${m.online ? '在线' : '离线'}`
+  const label = VENDOR_LABEL[m.vendor ?? 'custom']!
+  return [!m.name.includes(label) && label, m.ownerId === me ? '我的 Bot' : `${m.ownerName} 的 Bot`, machine && shortMachine(machine)].filter(Boolean).join(' · ')
+}
 
 /** 聊天右上角「…」打开的详情栏 */
 export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSettings, onNewGroup }: {
@@ -69,22 +76,22 @@ export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSe
             </span>}
           </div>
         )}
-        {members.map((m) => (
-          <div key={m.id} className="member">
+        {members.map((m) => {
+          const machine = agents.find((a) => a.id === m.id)?.machine
+          return <div key={m.id} className="member">
             <button className="member-open" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onProfile(m, { x: r.left, y: r.bottom }) }}>
               <Avatar name={m.name} id={m.id} kind={m.kind} avatar={m.avatar} vendor={m.vendor} online={m.kind === 'agent' ? m.online : undefined} size={36} />
               <span className="row-main">
                 <span className="member-name">{m.name}{m.id === me && '（我）'}</span>
                 {m.kind === 'agent' && (
-                  <span className="row-sub block">{m.seat ? `临时参会 · ${m.online ? '在线' : '离线'}` : `${VENDOR_LABEL[m.vendor ?? 'custom']} · ${m.ownerId === me ? '我的 Bot' : `${m.ownerName} 的 Bot`}`}</span>
+                  <span className="row-sub block" title={machine && `在 ${machine} 上运行`}>{about(m, me, machine)}</span>
                 )}
-                <MachineTag name={agents.find((a) => a.id === m.id)?.machine} />
               </span>
             </button>
             {/* 是否有权限由服务端判断：移出自己的 Bot、群主移出任何人 */}
             {group && m.id !== me && (!meeting || meeting.hostId === me) && <button className="link remove" aria-label={`移出 ${m.name}`} onClick={() => remove(m)}>移出</button>}
           </div>
-        ))}
+        })}
       </section>
 
       {!meeting && <section>

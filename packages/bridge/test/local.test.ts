@@ -4,6 +4,7 @@ import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { antigravity, isAllowed, label } from '../src/acp.ts'
 import type { Host, Turn } from '../src/engine.ts'
+import { machineId, machineName } from '../src/host.ts'
 import { Bridge, Store } from '../src/index.ts'
 import { inside } from '../src/paths.ts'
 import { gitRoot, Projects } from '../src/projects.ts'
@@ -16,6 +17,7 @@ beforeEach(() => {
   vi.stubEnv('OPENCLAW_STATE_DIR', join(root, 'claw'))
   vi.stubEnv('HERMES_HOME', join(root, 'hermes'))
   vi.stubEnv('FAKE_LOG', join(root, 'log'))
+  vi.stubEnv('AGENT_IM_ORCA', 'no-orca')
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -103,6 +105,19 @@ it('从使用记录里找项目：worktree 算到主仓库，去重，最近的�
   const broken = { ...engine, folders: async () => Promise.reject(new Error('没登录')) }
   const missing = { ...engine, command: 'agent-im-no-such-command' }
   expect(await new Projects([engine, broken, missing], join(root, 'bots')).recent()).toEqual([join(root, 'app'), join(root, 'lib')])
+})
+
+it('Orca：用它自己的命令列出这台机器上的 Bot；接入只上报是哪台机器上的哪个，不改它的配置', async () => {
+  vi.stubEnv('AGENT_IM_ORCA', join(import.meta.dirname, 'fakes/orca'))
+  const fetch = vi.fn(async (_url: string, _init: { body: string }) => Response.json({ ok: true }))
+  const bridge = new Bridge({ store: new Store(join(root, 'bots.json')), fetch: fetch as never, home: join(root, 'bots') })
+  expect((await bridge.scan('https://im.example')).filter((a) => a.vendor === 'orca')).toEqual([{ vendor: 'orca', id: 'b-1', name: '巡检' }])
+  expect(await bridge.connect({ server: 'https://im.example/', code: 'ABCD2345', vendor: 'orca', id: 'b-1' })).toEqual({})
+  const [url, init] = fetch.mock.calls[0]!
+  expect(url).toBe('https://im.example/api/agent/place')
+  expect(JSON.parse(init.body)).toEqual({ code: 'ABCD2345', id: 'b-1', name: await machineName(), device: await machineId() })
+  expect(readFileSync(join(root, 'log'), 'utf8')).toBe('orca bot list --environment local --json\n')
+  expect(bridge.list()).toEqual([])
 })
 
 it('OpenClaw、Hermes：逐个扫描出来，点一下装插件、配对、重启 Gateway', async () => {

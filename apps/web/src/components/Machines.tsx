@@ -4,13 +4,14 @@ import type { ChatClient } from '../lib/client.ts'
 import { connectLocal, machineAgents, type FoundAgent } from '../lib/desktop.ts'
 import { localOnly, useClientState } from '../lib/view.ts'
 import { Avatar } from './Avatar.tsx'
-import { localHint, LocalAccess, LocalSwitch } from './Connect.tsx'
+import { AgentRows, localHint, LocalAccess, LocalSwitch, OrcaPrompt } from './Connect.tsx'
 import { Modal, useAsync, useCopy } from './ui.tsx'
 
 /** 一台服务器上的 Agent，和「这台电脑上的 Agent」一样用开关启用 */
 export function MachineAgents({ client, machine, onError }: { client: ChatClient; machine: MachineInfo; onError: (message: string) => void }) {
   const { agents: mine } = useClientState(client)
   const [attaching, setAttaching] = useState<string>()
+  const [prompt, setPrompt] = useState<{ code: string; prompt: string }>()
   const agents = machineAgents(machine, mine).filter((a) => isBridge(a.vendor) || !a.bot)
 
   async function attach(a: FoundAgent) {
@@ -18,7 +19,8 @@ export function MachineAgents({ client, machine, onError }: { client: ChatClient
     setAttaching(a.key)
     try {
       const r = await connectLocal(client, a)
-      if (r?.note) onError(r.note)
+      if (r?.agentId === undefined) setPrompt(r)
+      else if (r.note) onError(r.note)
     } catch (e) {
       onError(e instanceof Error ? e.message : '接入失败')
     } finally {
@@ -27,7 +29,7 @@ export function MachineAgents({ client, machine, onError }: { client: ChatClient
   }
 
   if (!agents.length && !machine.found.length) return <p className="hint small machine-empty">没找到 Agent。在上面装好并登录后，会自动出现。</p>
-  return agents.map((a) => (
+  return <>{prompt && <OrcaPrompt r={prompt} onClose={() => setPrompt(undefined)} />}<AgentRows agents={agents}>{(a) => (
     <div key={a.key} className="local-agent">
       <Avatar name={a.name} id={a.key} kind="agent" vendor={a.vendor} size={36} />
       <div className="row-main">
@@ -38,7 +40,7 @@ export function MachineAgents({ client, machine, onError }: { client: ChatClient
         ? <LocalSwitch client={client} agent={a} disabled={!machine.online} onError={onError} />
         : <button className="btn ghost small" disabled={!machine.online || !!attaching} onClick={() => void attach(a)}>{attaching === a.key ? '正在接入…' : '接入'}</button>}
     </div>
-  ))
+  )}</AgentRows></>
 }
 
 /** 给出安装命令，等它连上来，再直接在这里打开上面的 Agent */

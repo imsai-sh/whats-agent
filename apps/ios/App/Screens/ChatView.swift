@@ -344,7 +344,7 @@ private struct Opening: View {
                 Avatar(bot, size: 92, working: shown && bot.online == true).shadow(color: Theme.shadow, radius: 18, y: 10).scaleEffect(shown ? 1 : 0.6)
                 VStack(spacing: 6) {
                     Text(bot.name).font(.title2.bold())
-                    if let machine = store.agent(bot.id)?.machine { MachineTag(name: machine) }
+                    if let machine = store.agent(bot.id)?.machine { MachineNote(name: machine) }
                     Text(bot.online == true ? "在线，随时可以开始" : "现在离线，上线后会处理你的消息").font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 VStack(spacing: 10) {
@@ -384,9 +384,12 @@ private struct ChatTitle: View {
                 } else if let work, let bot = work.sender {
                     Text(c.isGroup ? "\(bot.name) 正在干活" : "正在干活").foregroundStyle(Vendor.of(bot.vendor).color).shimmer()
                 } else {
-                    HStack(spacing: 5) {
-                        if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine { MachineTag(name: machine) }
-                        Text(subtitle).foregroundStyle(Theme.secondary)
+                    HStack(spacing: 4) {
+                        Text(subtitle).foregroundStyle(Theme.secondary).layoutPriority(1)
+                        if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine {
+                            Text("·").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                            MachineNote(name: machine)
+                        }
                     }
                 }
             }
@@ -475,8 +478,7 @@ struct MessageRow: View, Equatable {
                         if conversation.isGroup, !grouped {
                             HStack(spacing: 6) {
                                 Text(sender?.name ?? "已离开的成员").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
-                                if let sender, sender.kind == .agent { BotTag(member: sender, me: store.me.id) }
-                                if let machine = store.agent(m.senderId)?.machine { MachineTag(name: machine) }
+                                if let sender, sender.kind == .agent { BotTag(member: sender, me: store.me.id, machine: store.agent(m.senderId)?.machine).layoutPriority(-1) }
                             }
                         }
                         bubble(sender, mine: false)

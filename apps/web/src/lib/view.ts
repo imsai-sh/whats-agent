@@ -145,6 +145,12 @@ export const NOTIFY_MODES: Record<NotifyMode, { label: string; hint: string }> =
 export const deafTo = (conv: ConversationSummary, me: string) =>
   conv.members.filter((m) => isClosed(conv, m) && isOutsider({ id: me }, m))
 
+/** 聊天页里机器名只是补充说明，太长时省略中间，留住结尾的编号 */
+export const shortMachine = (name: string) => {
+  const chars = [...name]
+  return chars.length > 14 ? `${chars.slice(0, 6).join('')}…${chars.slice(-4).join('')}` : name
+}
+
 /** 是别人的 Bot 时，它的主人叫什么 */
 export const ownerOf = (m: Member | undefined, me: string) =>
   m?.kind === 'agent' && m.ownerId && m.ownerId !== me ? m.ownerName ?? '别人' : undefined

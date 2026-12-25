@@ -2,8 +2,8 @@ import type { BridgeVendor, GatewayVendor } from './types.ts'
 
 /** 在这台电脑上扫描到的 Agent，每次扫描都重新看 */
 export interface LocalAgent {
-  vendor: BridgeVendor | GatewayVendor
-  /** 同一家有多个时用来区分：OpenClaw 的 Agent ID、Hermes 的 Profile 名。命令行 Agent 是空的 */
+  vendor: BridgeVendor | GatewayVendor | 'orca'
+  /** 同一家有多个时用来区分：OpenClaw 的 Agent ID、Hermes 的 Profile 名、Orca 的 Bot ID。命令行 Agent 是空的 */
   id: string
   name: string
   /** OpenClaw、Hermes 的 Bot 已经接在当前站点上了 */
@@ -85,8 +85,8 @@ export interface DesktopApi {
   platform: string
   scan(): Promise<LocalAgent[]>
   list(): Promise<LocalBot[]>
-  /** 用接入码把扫描到的一个接进来。主人在系统弹窗里点了取消时返回 null */
-  connect(input: { vendor: LocalAgent['vendor']; id: string; code: string }): Promise<{ agentId: string; note?: string } | null>
+  /** 用接入码把扫描到的一个接进来。主人在系统弹窗里点了取消时返回 null。Orca 的只记下在这台电脑上，没有 agentId，要等主人授权 */
+  connect(input: { vendor: LocalAgent['vendor']; id: string; code: string }): Promise<{ agentId?: string; note?: string } | null>
   /** 启用或停用已经接进来的一个。停用后不收消息，重新启用时补收 */
   setEnabled(input: { agentId: string; enabled: boolean }): Promise<void>
   /** 列表有变化时通知，返回取消订阅的函数 */

@@ -1,4 +1,4 @@
-import { DESKTOP_API, isBridge, isNewer, VENDORS, type AgentInfo, type DesktopApi, type DesktopUpdate, type LocalAgent, type LocalBot, type MachineInfo } from '@agent-im/protocol'
+import { DESKTOP_API, isBridge, isGateway, isNewer, VENDORS, type AgentInfo, type DesktopApi, type DesktopUpdate, type LocalAgent, type LocalBot, type MachineInfo } from '@agent-im/protocol'
 import { useEffect, useState } from 'react'
 import type { ChatClient } from './client.ts'
 
@@ -90,7 +90,7 @@ function match(found: LocalAgent[], bots: Omit<LocalBot, 'dir'>[], mine: AgentIn
   return found.flatMap((a): FoundAgent[] => {
     const key = `${a.vendor}:${a.id}`
     if (!isBridge(a.vendor)) {
-      const bot = mine.find((m) => m.id === a.agentId)
+      const bot = mine.find((m) => (a.vendor === 'orca' ? m.localId === a.id : m.id === a.agentId))
       return [{ ...a, key, ...(bot ? { bot } : {}) }]
     }
     const rows = bots.flatMap((local) => {
@@ -101,20 +101,25 @@ function match(found: LocalAgent[], bots: Omit<LocalBot, 'dir'>[], mine: AgentIn
   })
 }
 
+/** 接好了就有 agentId。Orca 的要主人把提示词发给它，授权后才算接好 */
+export type Connected = { agentId: string; note?: string } | { agentId?: undefined; code: string; prompt: string }
+
 /** 把扫描到的接进来。主人在弹窗里点了取消时返回 undefined */
-export async function connectLocal(client: ChatClient, agent: FoundAgent, name = agent.name) {
+export async function connectLocal(client: ChatClient, agent: FoundAgent, name = agent.name): Promise<Connected | undefined> {
   if (agent.machine) {
     // 会改它的配置并重启，先说清楚。这台电脑上的由桌面版自己弹窗问
     const ask = `把 ${VENDORS[agent.vendor].label} 里的「${agent.name}」接进来？\n\n会给它装上 WhatsAgent 插件，然后重启它的 Gateway，要等一两分钟。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`
-    if (!isBridge(agent.vendor) && !confirm(ask)) return
-    const { agentId, note } = await client.operateMachine(agent.machine, { vendor: agent.vendor, agent: agent.id })
+    if (isGateway(agent.vendor) && !isBridge(agent.vendor) && !confirm(ask)) return
+    const { agentId, note, code, prompt } = await client.operateMachine(agent.machine, { vendor: agent.vendor, agent: agent.id })
+    if (code && prompt) return { code, prompt }
     return agentId ? { agentId, ...(note ? { note } : {}) } : undefined
   }
-  const { code } = await client.createPairing(agent.vendor, name)
+  const { code, prompt } = await client.createPairing(agent.vendor, name)
   const connected = await local!.connect({ vendor: agent.vendor, id: agent.id, code })
   if (!connected) return
+  if (!connected.agentId) return { code, prompt }
   await client.refresh()
-  return connected
+  return { ...connected, agentId: connected.agentId }
 }
 
 /** 拨动开关。第一次启用时先接进来，之后只是停用和恢复。主人取消了就什么都不变 */

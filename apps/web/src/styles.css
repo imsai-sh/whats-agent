@@ -164,12 +164,11 @@ input, textarea, .bubble, .card-msg, .delivery, .my-handle, .profile dd, .hook-o
 .conv-body { flex: 1; min-width: 0; }
 .conv-row { display: flex; align-items: center; gap: 6px; min-height: 20px; }
 .conv-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 放在预览前面，不和名字抢地方 */
+/* 会话列表和通讯录里要一眼认出是哪台机器。聊天页里只跟在名字后面写一行小字（.agent-tag） */
 .machine { display: inline-flex; align-items: center; gap: 4px; max-width: 76%; flex: none; padding: 0 6px 0 5px; border-radius: 5px; background: light-dark(#00000030, #ffffff38); font-size: 11.5px; font-weight: 500; line-height: 18px; color: var(--fg); }
 .machine .icon { flex: none; stroke-width: 2.4; }
 .machine span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-sub .machine { vertical-align: middle; margin-right: 8px; }
-.contact .machine, .member .machine { display: flex; width: fit-content; max-width: 100%; margin-top: 2px; }
+.contact .machine { display: flex; width: fit-content; max-width: 100%; margin-top: 2px; }
 .conv-time { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); flex: none; margin-left: auto; }
 .conv-preview { flex: 1; min-width: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -224,6 +223,7 @@ input, textarea, .bubble, .card-msg, .delivery, .my-handle, .profile dd, .hook-o
 .chat-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .chat-name { min-width: 0; display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 14.5px; }
 .chat-name > span:first-child, .chat-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-name .agent-tag, .msg-name .agent-tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-sub { min-width: 0; font-size: 12.5px; color: var(--muted); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: light-dark(#b3b3ba, #66666e); margin-right: 5px; vertical-align: 1px; }
 .dot.on { background: var(--online); }
@@ -411,7 +411,7 @@ button.status:hover { color: var(--fg); }
 .member { display: flex; align-items: center; border-radius: 9px; }
 .member:hover { background: var(--hover); }
 .member-open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 6px 8px; border-radius: 9px; }
-.member-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-name, .member .row-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .member .remove { color: var(--danger); padding: 6px 10px; opacity: 0; }
 .member:hover .remove, .member .remove:focus-visible { opacity: 1; }
 .modes { border: 0; margin: 0; padding: 8px 0 0; min-width: 0; }
@@ -457,6 +457,17 @@ button.status:hover { color: var(--fg); }
 .conv-list .local-agent .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .local-agent .rename { padding: 0; }
 .local-agent .btn { flex: none; white-space: nowrap; }
+.local-agent .row-sub:empty { display: none; }
+/* 组里都是同一个图标，不重复显示，名字和组名对齐 */
+.agent-group > button { width: 100%; }
+.agent-group > button.local-agent { margin-bottom: 1px; }
+.conv-list .agent-group > button { border-radius: 9px; }
+.conv-list .agent-group > button:hover { background: var(--hover); }
+.agent-group > button .icon { flex: none; color: var(--muted); }
+.agent-group > div { min-height: 40px; padding-left: 46px; }
+.conv-list .agent-group > div { min-height: 38px; padding: 4px 9px 4px 55px; }
+.agent-group > div > .avatar { display: none; }
+.agent-group > div b, .conv-list .agent-group b { font-weight: 400; }
 .machine-head { display: flex; align-items: center; }
 .machine-head .list-label { flex: 1; min-width: 0; }
 .machine-head .icon-btn { flex: none; width: 24px; height: 24px; margin-top: 9px; color: var(--muted); }

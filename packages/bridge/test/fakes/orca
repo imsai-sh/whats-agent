@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "$(basename "$0") $*" >> "${FAKE_LOG:-/dev/null}"
+[ "$1 $2" = "bot list" ] || exit 1
+echo '{"ok":true,"result":{"bots":[{"id":"b-1","name":"巡检","agent":"claude"},{"id":"../x","name":"坏的"}]}}'

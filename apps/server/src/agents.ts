@@ -4,7 +4,7 @@ import { cleanName } from './accounts.ts'
 import { HttpError, MINUTE, now, type App } from './app.ts'
 import { closeCards } from './cards.ts'
 import { broadcastMember, createConversation, destroyConversation, removeMember } from './conversations.ts'
-import { getAgent, json, wakeKind, type AgentRow, type Tx, type WakeConfig } from './db.ts'
+import { getAgent, json, wakeKind, type AgentRow, type Sql, type Tx, type WakeConfig } from './db.ts'
 import { sendEmailVerification, validateWakeConfig } from './endpoint.ts'
 import { sha256 } from './hash.ts'
 
@@ -23,6 +23,9 @@ export interface PairingRow {
   agent_id: string | null
   /** 从主人的哪台服务器接进来 */
   machine_id: string | null
+  /** 在主人的哪台机器上点的接入（见 hosts.ts），和那边的哪个 Bot */
+  host: string | null
+  local_id: string | null
 }
 
 /** 8 位易抄写的一次性码 */
@@ -89,6 +92,10 @@ export async function getUsablePairing(app: App, code: string) {
   return app.db.one<PairingRow>('SELECT * FROM pairings WHERE code = $1 AND used_at IS NULL AND expires_at > $2', [code.trim().toUpperCase(), now()])
 }
 
+/** 记下这个接入码给的是哪台机器上的哪个 Orca Bot。它自己连过来，不经过那台机器上的接入程序，所以接入前就要记好 */
+export const placePairing = (sql: Sql, code: string, hostKey: string, localId: string) =>
+  sql.run('UPDATE pairings SET host = $2, local_id = $3 WHERE code = $1', [code, hostKey, localId.slice(0, 100)])
+
 /** 主人在两台电脑上都接了 Claude Code：带上电脑名，不然分不清是哪台，@ 的时候也会两个都叫到 */
 async function freeName(tx: Tx, ownerId: string, name: string, host?: string): Promise<string> {
   const taken = new Set((await tx.query('SELECT lower(name) AS name FROM agents WHERE owner_id = $1 AND revoked_at IS NULL', [ownerId])).map((a) => a.name))
@@ -111,11 +118,11 @@ export async function bindAgent(app: App, tx: Tx, pairing: PairingRow, token?: s
   // Orca 等主人保存唤醒地址，Muse 等邮箱验证。配对只创建身份。
   const active = pairing.vendor !== 'orca' && wakeKind(pairing.vendor) !== 'email'
   const agent = (await tx.one<AgentRow>(
-    `INSERT INTO agents (id, owner_id, vendor, name, token_hash, wake_config, wake_secret, created_at, activated_at, access, fallback, machine_id, host)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, (SELECT host FROM machines WHERE id = $12)) RETURNING *`,
+    `INSERT INTO agents (id, owner_id, vendor, name, token_hash, wake_config, wake_secret, created_at, activated_at, access, fallback, machine_id, host, local_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, coalesce($13, (SELECT host FROM machines WHERE id = $12)), $14) RETURNING *`,
     [
       randomId('a_', 12), pairing.owner_id, pairing.vendor, name, token ? sha256(token) : null,
-      pairing.wake_email ? json({ email: pairing.wake_email }) : null, randomId('whsec_', 24), now(), active ? now() : null, pairing.access, pairing.fallback, pairing.machine_id,
+      pairing.wake_email ? json({ email: pairing.wake_email }) : null, randomId('whsec_', 24), now(), active ? now() : null, pairing.access, pairing.fallback, pairing.machine_id, pairing.host, pairing.local_id,
     ],
   ))!
   await tx.run('UPDATE pairings SET agent_id = $2 WHERE code = $1', [pairing.code, agent.id])

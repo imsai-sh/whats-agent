@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { VENDORS, type Member } from '@agent-im/protocol'
+import { shortMachine } from '../lib/view.ts'
 
 /** 压低了饱和度，和 iPhone 版用同一组：界面里鲜艳的颜色只留给 Bot 的图标 */
 const COLORS = ['#6b7f9e', '#9e7468', '#5f8a7c', '#83789e', '#9a8560', '#94697a', '#5e8794', '#737a99']
@@ -72,6 +73,6 @@ export const VENDOR_LABEL: Record<string, string> = Object.fromEntries(Object.en
 /** 名字后面的说明：别人的写「谁的 Bot」，自己的写是哪家的、在哪台机器上。名字和图标已经说清楚了就不显示 */
 export function BotTag({ name, vendor, owner, machine }: { name: string; vendor?: string; owner?: string; machine?: string }) {
   const label = VENDOR_LABEL[vendor ?? ''] ?? 'Bot'
-  const text = owner ? `${owner} 的 Bot` : [!name.includes(label) && label, machine].filter(Boolean).join(' · ')
-  return text ? <span className="agent-tag">{text}</span> : null
+  const text = owner ? `${owner} 的 Bot` : [!name.includes(label) && label, machine && shortMachine(machine)].filter(Boolean).join(' · ')
+  return text ? <span className="agent-tag" title={machine && `在 ${machine} 上运行`}>{text}</span> : null
 }

@@ -6,7 +6,7 @@ import type { FoundAgent } from '../lib/desktop.ts'
 import { NOTIFY_MODES, useClientState } from '../lib/view.ts'
 import { AccessSettings } from './Access.tsx'
 import { Avatar, BotTag, VENDOR_LABEL } from './Avatar.tsx'
-import { localHint, LocalAccess, LocalSwitch } from './Connect.tsx'
+import { AgentRows, localHint, LocalAccess, LocalSwitch } from './Connect.tsx'
 import { MachineAgents, MachineSettings } from './Machines.tsx'
 import { RequestRows } from './Dialogs.tsx'
 import { Icon, MachineTag } from './ui.tsx'
@@ -54,7 +54,7 @@ export function ContactList({ client, rows, localAgents = [], busy, selected, re
         <span className="contact-name">入群申请</span>
         <Badge n={requests} />
       </button>
-      {onThisComputer.length > 0 && group('这台电脑上的 Agent', onThisComputer.length, onThisComputer.map((a) => (
+      {onThisComputer.length > 0 && group('这台电脑上的 Agent', onThisComputer.length, <AgentRows agents={onThisComputer}>{(a) => (
         <div key={a.key} className="local-agent">
           <Avatar name={a.name} id={a.key} kind="agent" vendor={a.vendor} size={36} />
           <div className="row-main">
@@ -65,7 +65,7 @@ export function ContactList({ client, rows, localAgents = [], busy, selected, re
             ? <LocalSwitch client={client} agent={a} onError={onError} />
             : <button className="btn ghost small" disabled={busy} onClick={() => onAttach(a)}>接入</button>}
         </div>
-      )))}
+      )}</AgentRows>)}
       {machines.map((m) => (
         <section key={m.id} className="machine-group">
           <div className="machine-head">
