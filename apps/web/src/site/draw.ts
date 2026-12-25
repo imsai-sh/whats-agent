@@ -4,12 +4,12 @@
  *
  * mac 开头的照着网页和桌面版画，ios 开头的照着 iPhone App 画。
  */
-import { PATHS, type IconName } from '../lib/icons.ts'
+import { fishPhones } from './fish.ts'
+import { icon, STATUS } from './parts.ts'
 import { APPROVE, AT, BOTS, FLEET, FRIENDS, HERO, MEETING, PEOPLE, PROGRESS, REVIEW, SAME, SCENES, type Person, type Vendor, type Who } from './story.ts'
 
 // ---------- 小零件 ----------
 
-const icon = (name: IconName) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}" /></svg>`
 const HAND = '<svg class="i full" viewBox="0 0 16 16" aria-hidden="true"><use href="#hand" /></svg>'
 const DONE = `<i class="tick">${icon('check')}</i>`
 
@@ -153,8 +153,6 @@ function macWindow(): string {
 </div>`
 }
 
-const STATUS = `<span class="signal"><svg viewBox="0 0 17 12"><path d="M0 8h3v4H0zM4.5 5.5h3V12h-3zM9 3h3v9H9zM13.5 0h3v12h-3z" /></svg><svg viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M1.5 4.6a9.2 9.2 0 0 1 13 0M4.3 7.4a5.2 5.2 0 0 1 7.4 0" /><path d="M8 10.3h.01" stroke-width="2.8" stroke-linecap="round" /></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".4" /><rect x="2" y="2" width="19" height="8" rx="2.2" /><path d="M24 4v4c.8-.3 1.3-1 1.3-2s-.5-1.7-1.3-2" opacity=".5" /></svg></span>`
-
 function iosPhone(): string {
   const count = `${members.length} 位成员 · ${bots.length}/${bots.length} 个 Bot 在线`
   const working = (from: number, to: number, bot: Vendor) => flip(from, to, `${BOTS[bot]} 正在干活`, `tint by-${bot}`)
@@ -204,6 +202,8 @@ ${MEETING.members.map(([who, owner]) => `<li>${face(who)}<span>${nameOf(who)}${w
     const [who, text] = SAME
     return `<div class="end-laptop"><i>${face(who)}<span>${text}</span></i></div><div class="end-web"><i>${face(who)}<span>${text}</span></i></div><div class="end-phone"><i>${face(who)}</i></div>`
   },
+
+  fishPhones,
 
   friends: () => talk(FRIENDS),
   review: () => talk(REVIEW),

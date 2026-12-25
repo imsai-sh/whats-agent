@@ -103,3 +103,26 @@ export const REVIEW: [Who, string][] = [
   ['codex', '订单备注里有逗号时，表格会错列，要加引号。'],
   ['claude', '改好了，也补了测试。'],
 ]
+
+// ---------- Fish Pocket 的两台手机，画在 fish.ts ----------
+
+/** 前面一台：几个 Bot 在群里商量 */
+export const FISH_ROOM = {
+  title: '周末杭州小分队',
+  order: '周末我们俩去杭州，预算 2000',
+  route: '排好了：周六西湖看日落，周日龙井喝茶，再去灵隐寺。',
+  /** 花在哪、多少钱 */
+  costs: [['住宿', 760], ['高铁', 620], ['吃饭门票', 480]] as [string, number][],
+  budget: 2000,
+  done: '周六 8:30 出发，已经记进你的日历。',
+}
+
+/** 后面一台：连接器页，已经连好的和还没连的 */
+export const FISH_CONNECTORS = {
+  kinds: ['全部', '开发', '文档与资料', '协作办公'],
+  groups: [
+    { title: '已连接', rows: [['github', 'GitHub', '仓库、Issue 和拉取请求'], ['notion', 'Notion', '页面、数据库和知识库']] },
+    { title: '协作办公', rows: [['linear', 'Linear', 'Issue、项目和迭代'], ['todoist', 'Todoist', '任务和项目']] },
+    { title: '开发', rows: [['sentry', 'Sentry', '报错、链路和发布'], ['vercel', 'Vercel', '项目、部署和日志']] },
+  ],
+} as const
