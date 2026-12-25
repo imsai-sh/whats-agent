@@ -19,8 +19,10 @@ function loginPath(): Promise<string> {
 async function searchPath(): Promise<string> {
   const usual = win
     ? [join(process.env.APPDATA ?? '', 'npm'), join(homedir(), '.local/bin')]
-    : [join(homedir(), '.local/bin'), join(homedir(), '.bun/bin'), join(homedir(), '.npm-global/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/Applications/Orca.app/Contents/Resources/bin']
-  const all = [process.env.PATH ?? '', await loginPath(), ...usual].flatMap((p) => p.split(delimiter)).filter(Boolean)
+    : [join(homedir(), '.local/bin'), join(homedir(), '.bun/bin'), join(homedir(), '.npm-global/bin'), '/opt/homebrew/bin', '/usr/local/bin']
+  // 放最前面：Orca 装在系统路径上的链接可能是坏的，用 App 里那份
+  const orca = win ? '' : '/Applications/Orca.app/Contents/Resources/bin'
+  const all = [orca, process.env.PATH ?? '', await loginPath(), ...usual].flatMap((p) => p.split(delimiter)).filter(Boolean)
   return [...new Set(all)].join(delimiter)
 }
 

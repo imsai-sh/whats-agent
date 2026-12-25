@@ -16,7 +16,7 @@ function agentPresence(agent: Member) {
   if (agent.online) return '在线'
   if (isBridge(agent.vendor)) return '离线，在电脑上的 WhatsAgent 里启用后自动补收'
   if (isGateway(agent.vendor)) return '离线，Gateway 重连后自动补收'
-  if (VENDORS[agent.vendor as Vendor]?.wake === 'none') return agent.wakeReady ? '离线，发消息后会让电脑去叫它' : '离线，需要手动唤醒'
+  if (VENDORS[agent.vendor as Vendor]?.wake === 'none') return agent.wakeReady ? '离线，发消息后守护 Agent 会去提醒' : '离线，需要手动唤醒'
   if (agent.wakeReady === false) return '离线，尚未设置唤醒方式'
   return '离线，发消息后会尝试唤醒'
 }

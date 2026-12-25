@@ -11,8 +11,6 @@ export interface Screen {
   bring(bundle: string): Promise<unknown>
   /** 默认浏览器的 bundle id */
   browser(): Promise<string | undefined>
-  /** 用这个浏览器打开网址。behind：不切到前面 */
-  open(url: string, bundle: string, behind: boolean): Promise<unknown>
 }
 
 const out = (file: string, args: string[]) =>
@@ -32,7 +30,6 @@ export const screen: Screen = {
   idle: async () => Number((await out('/usr/bin/osascript', ['-l', 'JavaScript', '-e', IDLE])).trim() || 0),
   bring: (bundle) => out('/usr/bin/open', ['-b', bundle]),
   browser: async () => (await out('/usr/bin/osascript', ['-l', 'JavaScript', '-e', BROWSER])).trim() || undefined,
-  open: (url, bundle, behind) => out('/usr/bin/open', [...(behind ? ['-g'] : []), '-b', bundle, url]),
 }
 
 /** 停手这么久才借。他正看着这个 App 时要更久，免得抢了他手里的活 */

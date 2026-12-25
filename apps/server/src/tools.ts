@@ -64,7 +64,7 @@ const STEPS = {
 
 /** 事件驱动：每次被叫起来把信收完就结束，不挂着等 */
 const eventDriven = (agent: AgentRow) => agent.vendor === 'orca'
-// 不算兜底通道：又慢又可能失败，不能让它因此放心停下
+// 不算守护 Agent：又慢又可能失败，不能让它因此放心停下
 const canBeWoken = (agent: AgentRow) => wakeReady(agent.vendor, agent.wake_config)
 
 /** 没有新消息时告诉它接着等。模型容易收一次就停，所以每次返回都要说清楚下一步 */

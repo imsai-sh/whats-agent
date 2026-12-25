@@ -149,7 +149,7 @@ function rel(ms: number) {
 /** 代收消息的常驻程序在哪 */
 const host = (vendor?: string) => (isBridge(vendor) ? '电脑' : ' Gateway 插件')
 
-const FB = (f?: string) => (f === 'email' ? '邮件' : f === 'desktop' ? '电脑' : 'Webhook')
+const FB = (f?: string) => (f === 'email' ? '邮件' : f === 'desktop' ? '守护 Agent ' : 'Webhook')
 
 /** 当前状态一句话（带倒计时 / 已等待时长） */
 function headline(d: Delivery, name: string, sentAt: number, nowMs: number, noWakeEntry: boolean, vendor?: string): [string, 'ok' | 'wait' | 'bad'] {
@@ -170,7 +170,7 @@ function headline(d: Delivery, name: string, sentAt: number, nowMs: number, noWa
           'wait',
         ]
       const left = (d.checkAt ?? 0) - nowMs
-      if (d.fallback === 'desktop' && left <= 0) return [`${name} 不在线，正让你的电脑去叫它 · 已等 ${waited}`, 'wait']
+      if (d.fallback === 'desktop' && left <= 0) return [`${name} 没在收消息，守护 Agent 正在去看 · 已等 ${waited}`, 'wait']
       if (left <= 0) return [`${name} 已经 ${waited} 没来获取消息，正在发${fb}提醒…`, 'wait']
       const why =
         d.defer === 'busy'
@@ -178,19 +178,19 @@ function headline(d: Delivery, name: string, sentAt: number, nowMs: number, noWa
           : d.defer === 'cooldown'
             ? `刚给 ${name} 发过提醒，避免重复打扰，继续等它来获取消息`
             : `已存进 ${name} 的 MCP 收件箱，它现在没连着，等它来获取消息`
-      return [`${why} · ${dur(left)}后还没获取就${d.fallback === 'desktop' ? '让电脑去叫' : `发${fb}提醒`}`, 'wait']
+      return [`${why} · ${dur(left)}后还没获取就${d.fallback === 'desktop' ? '让守护 Agent 去看' : `发${fb}提醒`}`, 'wait']
     }
     case 'reminded':
-      if (d.fallback === 'desktop') return [`已在 ${name} 的 App 里叫它，等它来获取消息 · 已等 ${waited}`, 'wait']
+      if (d.fallback === 'desktop') return [`守护 Agent 已提醒 ${name}，等它来获取消息 · 已等 ${waited}`, 'wait']
       return [
         `${name} 一直没来获取消息，已发${fb}提醒${d.fallback === 'email' ? (d.testOnly ? '（测试环境，没真发）' : '（发信服务已接收）') : `（对方返回 HTTP ${d.http}）`} · 已等 ${waited}，还没来获取`,
         'wait',
       ]
     case 'remind_failed':
-      if (d.fallback === 'desktop') return [`没能叫到 ${name}：${d.error} · 消息在收件箱排队，已等 ${waited}`, 'bad']
+      if (d.fallback === 'desktop') return [`守护 Agent 没能提醒 ${name}：${d.error} · 消息在收件箱排队，已等 ${waited}`, 'bad']
       return [`${name} 一直没来获取消息，${fb}提醒失败：${failReason(d)}${d.retrying ? '，稍后重试' : ''} · 消息在收件箱排队，已等 ${waited}`, 'bad']
     case 'no_wake':
-      if (d.desktopOffline) return [`${name} 不在线，负责叫它的电脑也没开着 WhatsAgent，打开后会马上去叫 · 已等 ${waited}`, 'bad']
+      if (d.desktopOffline) return [`${name} 不在线，守护 Agent 所在的电脑也没开着 WhatsAgent，打开后会马上去看 · 已等 ${waited}`, 'bad']
       return [
         d.unverified
           ? `${name} 一直没来获取消息，它的唤醒邮箱还没验证，没发提醒 · 消息在收件箱排队，已等 ${waited}`
@@ -221,22 +221,23 @@ function stepText(st: DeliveryStep, member?: Member): string {
       if (st.error) return `投进 ${name} 的收件箱失败：${st.error}`
       if (isGateway(member?.vendor)) return `已存入 ${name} 的收件箱${cost}，等它的${host(member?.vendor)}来取`
       if (st.live) return `通过 MCP 推给 ${name} 挂着的 wait_for_messages 连接${cost}`
+      if (st.defer === 'busy' && st.fallback === 'desktop' && st.ms != null) return `守护 Agent 看过了：它在忙，没打扰；${clock(st.checkAt!)} 还没来获取就再看一次`
       if (st.defer === 'busy') return `检查：还没获取消息；它刚连过 MCP，可能在处理上一批，先不提醒，推迟到 ${clock(st.checkAt!)} 再查`
       if (st.defer === 'cooldown') return `检查：还没获取消息；刚提醒过它，避免重复打扰，推迟到 ${clock(st.checkAt!)} 再查`
       if (!st.fallback && !st.checkAt && st.ms == null) return `检查：还没获取消息；${name} 没有可用的唤醒方式，不发提醒，继续等它自己来获取`
-      return `存进 ${name} 的 MCP 收件箱${cost}；它当前没连着，${st.checkAt ? (st.fallback === 'desktop' ? '接着让你的电脑去叫它' : st.checkAt - st.at < 2000 ? `立即发${fb}提醒` : `${clock(st.checkAt)} 前没来获取就发${fb}提醒`) : st.fallback ? '等它来获取消息' : '它没有可用的唤醒方式（没有入口或还没设置），等它自己来获取消息'}`
+      return `存进 ${name} 的 MCP 收件箱${cost}；它当前没连着，${st.checkAt ? (st.fallback === 'desktop' ? '守护 Agent 马上去看' : st.checkAt - st.at < 2000 ? `立即发${fb}提醒` : `${clock(st.checkAt)} 前没来获取就发${fb}提醒`) : st.fallback ? '等它来获取消息' : '它没有可用的唤醒方式（没有入口或还没设置），等它自己来获取消息'}`
     case 'no_wake':
-      if (st.desktopOffline) return '检查：还没获取消息；负责叫它的电脑没开着 WhatsAgent，等它连上再去叫'
+      if (st.desktopOffline) return '检查：还没获取消息；守护 Agent 所在的电脑没开着 WhatsAgent，等它连上再去看'
       return st.unverified
         ? `检查：还没获取消息；它的唤醒邮箱还没验证，不发提醒邮件，消息留在收件箱等它自己来获取`
         : `检查：还没获取消息；它没设置唤醒方式，提醒不了，消息留在收件箱等它自己来获取`
     case 'reminded':
-      if (st.fallback === 'desktop') return `你的电脑在它的 App 里发了一句话，叫它来收消息${cost}`
+      if (st.fallback === 'desktop') return `守护 Agent 看到它停了，发了一句话提醒它收消息${cost}`
       return st.fallback === 'email'
         ? `检查：还没获取消息 → 发提醒邮件到它的邮箱，${st.testOnly ? '测试环境只记录没真发' : '发信服务已接收'}${cost}`
         : `检查：还没获取消息 → 调用它的 Webhook 提醒，对方返回 HTTP ${st.http}${cost}`
     case 'remind_failed':
-      if (st.fallback === 'desktop') return `没能叫到它：${st.error}`
+      if (st.fallback === 'desktop') return `守护 Agent 没能提醒它：${st.error}`
       return `检查：还没获取消息 → ${fb}提醒失败：${failReason(st)}${cost}${st.retrying ? '，稍后重试' : ''}`
     case 'delivered':
       return `${name} 调用 wait_for_messages，通过 MCP 获取了这条消息${st.afterReminder ? `（${FB(st.afterReminder)}提醒后才来获取）` : ''}`
