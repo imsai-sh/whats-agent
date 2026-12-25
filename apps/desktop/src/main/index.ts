@@ -135,9 +135,10 @@ async function connect(input: { vendor?: unknown; id?: unknown; code?: unknown }
   const { vendor, id, code } = input ?? {}
   const agent = (await bridge.scan(server.origin)).find((a) => a.vendor === vendor && a.id === id)
   if (!agent || typeof code !== 'string' || !/^[A-Z0-9]{8}$/.test(code)) throw new Error('参数不正确')
-  // 命令行 Agent：主人拨开关就是同意，直接接好。OpenClaw、Hermes 要改它们自己的配置并重启，先说清楚
+  // 命令行 Agent：主人拨开关就是同意，直接接好。Orca 不改它的配置，之后由主人在浏览器里授权。OpenClaw、Hermes 要改它们自己的配置并重启，先说清楚
   const ok =
     isBridge(agent.vendor) ||
+    agent.vendor === 'orca' ||
     (await confirm(
       `把 ${VENDORS[agent.vendor].label} 里的「${agent.name}」接进来？`,
       `会给它装上 WhatsAgent 插件，${agent.vendor === 'openclaw' ? '把你登记为它的主人，' : ''}然后重启它的 Gateway。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`,
@@ -186,7 +187,7 @@ async function allowWakePrompt(input: { prompt?: unknown } | undefined) {
 /** 插件跟着桌面版更新。要重启它们的 Gateway，所以先问 */
 async function updatePlugins() {
   for (const { vendor, id, name } of await bridge.outdated(server.origin).catch(() => [])) {
-    if (isBridge(vendor)) continue
+    if (isBridge(vendor) || vendor === 'orca') continue
     const label = VENDORS[vendor].label
     if (!(await confirm(`更新 ${label} 里的 WhatsAgent 插件？`, `「${name}」用的是旧版插件。更新后会重启 ${label} 的 Gateway，聊天记录和设置都不变。`, ['更新', '以后再说']))) continue
     const { note } = await bridge.update(vendor, id).catch((e: Error) => ({ note: `没能更新：${e.message}` }))

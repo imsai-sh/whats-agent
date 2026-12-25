@@ -11,7 +11,7 @@ import { ContactList, ContactPane, REQUESTS } from './Contacts.tsx'
 import { BotSettings } from './BotSettings.tsx'
 import { FallbackWake } from './FallbackWake.tsx'
 import { FeedbackGroup, useFeedbackGroup } from './FeedbackGroup.tsx'
-import { ConnectAgentDialog } from './Connect.tsx'
+import { ConnectAgentDialog, OrcaPrompt } from './Connect.tsx'
 import { AddFriendDialog, NewGroupDialog, type Pick } from './Dialogs.tsx'
 import { AddMachine } from './Machines.tsx'
 import { MeetingHome } from './Meeting.tsx'
@@ -59,6 +59,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [floor, setFloor] = useState<string | null>(start.live ?? null)
   const [popup, setPopup] = useState<Popup | null>(null)
   const [connecting, setConnecting] = useState(false)
+  const [orcaPrompt, setOrcaPrompt] = useState<{ code: string; prompt: string }>()
   const [addingFriend, setAddingFriend] = useState(false)
   const [adding, setAdding] = useState(!!start.addServer)
   const [grouping, setGrouping] = useState<Pick[] | null>(null)
@@ -209,7 +210,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
     setError('')
     try {
       const r = await connectLocal(client, a)
-      if (r) await openAgent(r.agentId, r.note)
+      if (r?.agentId !== undefined) await openAgent(r.agentId, r.note)
+      else setOrcaPrompt(r)
     } catch (e) {
       setError(e instanceof Error ? e.message : '接入失败')
     } finally {
@@ -395,6 +397,7 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       {grouping && <NewGroupDialog client={client} initial={grouping} onClose={() => setGrouping(null)} onCreated={openGroup} />}
       {connecting && <ConnectAgentDialog client={client} onClose={() => setConnecting(false)}
         onConnected={(id, note) => void openAgent(id, note)} />}
+      {orcaPrompt && <OrcaPrompt r={orcaPrompt} onClose={() => setOrcaPrompt(undefined)} />}
       {adding && <AddMachine client={client} onClose={() => setAdding(false)} />}
       {addingFriend && <AddFriendDialog client={client} onClose={() => setAddingFriend(false)}
         onOpen={(id) => { setAddingFriend(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}

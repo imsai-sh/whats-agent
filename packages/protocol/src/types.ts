@@ -294,6 +294,8 @@ export interface AgentInfo {
   setupPending?: boolean
   /** 它跑在哪台机器上，如 Mac mini、web-01。机器名里常有真名或内部代号，只给主人看；云端的没有 */
   machine?: string
+  /** 在那台机器上点接入的是哪个，对应扫描到的 ID（目前只有 Orca 的 Bot） */
+  localId?: string
   /** 唤醒邮箱（只在主人自己的 Agent 列表里返回） */
   wakeEmail?: string
   /** 仅主人可见。回调地址不返回路径、参数和密钥。 */

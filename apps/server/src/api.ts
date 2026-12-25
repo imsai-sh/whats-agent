@@ -8,7 +8,7 @@ import { stream } from 'hono/streaming'
 import type { WebSocket } from 'ws'
 import { setAccess } from './access.ts'
 import { cleanName, createSession, deleteSession, publicUser, renameUser, userFromSession } from './accounts.ts'
-import { activateAgent, bindAgent, createPairing, getUsablePairing, ownAgent, pairingPrompt, renameAgent, revokeAgent, setOrcaWebhook } from './agents.ts'
+import { activateAgent, bindAgent, createPairing, getUsablePairing, ownAgent, pairingPrompt, placePairing, renameAgent, revokeAgent, setOrcaWebhook } from './agents.ts'
 import { HttpError, type App } from './app.ts'
 import { deleteAccount } from './delete-account.ts'
 import { channelInfo, checkDesktopWake, clearChannel, finishDesktopWake, nextDesktopWake, setChannel, setFallback, setWakePrompt } from './desktop-wake.ts'
@@ -37,7 +37,7 @@ import { sha256 } from './hash.ts'
 import { inboxKey } from './inbox.ts'
 import { acceptInvite, createInvite } from './invites.ts'
 import { createMeeting, endMeeting, enterMeeting, findMeeting, joinMeeting, listenMeeting, MAX_WAIT_SECONDS, seatFromToken, speak } from './meetings.ts'
-import { hostName, renameHost } from './hosts.ts'
+import { hostName, readHost, renameHost, saveHost } from './hosts.ts'
 import { joinMachine, listMachines, machineCommand, machineFromToken, operate, removeMachine, renameMachine, syncMachine } from './machines.ts'
 import { append, history, markRead, openCardsBefore } from './messages.ts'
 import { registerDevice } from './push.ts'
@@ -135,6 +135,18 @@ export function createApi(app: App) {
   })
 
   // ---------- Agent 用接入码换令牌 ----------
+
+  /** 接入程序说：这个接入码给的是我这台机器上的哪个 Orca Bot */
+  api.post('/agent/place', async (c) => {
+    const b = await body(c)
+    const pairing = await getUsablePairing(app, String(b.code ?? ''))
+    if (!pairing) throw new HttpError(400, 'invalid_code', '接入码无效或已过期')
+    const host = readHost(b.device, b.name)
+    if (pairing.vendor !== 'orca' || !host || !b.id) throw new HttpError(400, 'bad_request', '参数不正确')
+    await saveHost(db, pairing.owner_id, host, true)
+    await placePairing(db, pairing.code, host.key, String(b.id))
+    return c.json({ ok: true })
+  })
 
   api.post('/agent/pair', async (c) => {
     const b = await body(c)
@@ -318,6 +330,7 @@ export function createApi(app: App) {
           ...agentInfo(a, c.var.user.display_name),
           online: isOnline(app.live.waiting(inboxKey(a.id)), a.last_poll_at),
           ...(a.machine ? { machine: a.machine } : {}),
+          ...(a.local_id ? { localId: a.local_id } : {}),
           ...(cfg.email ? { wakeEmail: cfg.email } : {}),
           ...(hasFallback(a, desktopWake?.via) ? { wakeConfigured: true } : {}),
           ...(a.fallback ? { fallback: true } : {}),

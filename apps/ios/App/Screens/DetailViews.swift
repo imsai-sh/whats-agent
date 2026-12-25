@@ -134,7 +134,7 @@ struct ChatInfoView: View {
                                 }.contentShape(.rect)
                             }.buttonStyle(.plain).accessibilityLabel("修改群名，\(c.title)")
                         } else { Text(c.title(for: store.me.id)).font(.title2.bold()) }
-                        if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine { MachineTag(name: machine) }
+                        if let machine = store.agent(c.other(than: store.me.id)?.id)?.machine { MachineNote(name: machine) }
                     }.frame(maxWidth: .infinity).listRowBackground(Color.clear)
 
                     if let m = c.meeting {

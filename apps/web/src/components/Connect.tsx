@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { defaultAccess, isBridge, isGateway, VENDORS, wokenByDesktop, type Access, type Vendor } from '@agent-im/protocol'
 import type { ChatClient } from '../lib/client.ts'
 import { connectLocal, desktopOutdated, local, setLocalEnabled, useLocalAgents, type FoundAgent } from '../lib/desktop.ts'
@@ -50,7 +50,8 @@ export function ConnectAgentDialog({ client, onClose, onConnected }: {
       {GROUPS.map((g) => (
         <section key={g.title} role="group" aria-label={g.title}>
           <h3 className="vendor-group">{g.title}{g.hint && <span>{g.hint}</span>}</h3>
-          {local && g.vendors.some(isGateway) && <LocalAgents client={client} vendors={g.vendors} agents={found?.filter((a) => g.vendors.includes(a.vendor))} onConnected={onConnected} />}
+          {local && g.vendors.some(isGateway) && <LocalAgents client={client} vendors={g.vendors} agents={found?.filter((a) => g.vendors.includes(a.vendor))} onConnected={onConnected}
+            onPrompt={(r) => { setVendor('orca'); setResult({ type: 'prompt', ...r }) }} />}
           {tiles(g.vendors).length > 0 && <div className="vendor-grid">
             {tiles(g.vendors).map((v) => (
               <button key={v} className={`vendor ${vendor === v ? 'on' : ''}`} aria-pressed={vendor === v} onClick={() => { setVendor(v); setPicked(undefined); setFallback(false) }}>
@@ -169,15 +170,35 @@ export function LocalAccess({ client, agent, onError }: { client: ChatClient; ag
   return <span className="local-access">谁可以找它：<AccessSelect vendor={vendor} value={access ?? defaultAccess(vendor)} disabled={busy} onChange={(a) => void change(a)} /></span>
 }
 
+/** 扫描到的逐行列出。Orca 里常有很多 Bot，收进一组，点开才展开 */
+export function AgentRows({ agents, children }: { agents: FoundAgent[]; children: (agent: FoundAgent) => ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const orca = agents.filter((a) => a.vendor === 'orca')
+  return agents.map((a) => a.vendor !== 'orca' ? children(a) : a === orca[0] && (
+    <div key="orca" role="group" aria-label="Orca" className="agent-group">
+      <button className="local-agent" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Avatar name="Orca" id="orca" kind="agent" vendor="orca" size={36} />
+        <span className="row-main">
+          <b className="contact-name block">Orca</b>
+          <span className="row-sub block">{orca.length} 个 Bot</span>
+        </span>
+        <Icon name={open ? 'down' : 'right'} size={15} />
+      </button>
+      {open && orca.map(children)}
+    </div>
+  ))
+}
+
 /** 桌面端扫描到的。命令行 Agent 用开关启用，OpenClaw、Hermes 的 Bot 要装插件接进来 */
-function LocalAgents({ client, vendors, agents, onConnected }: { client: ChatClient; vendors: Vendor[]; agents: FoundAgent[] | undefined; onConnected: (agentId: string, note?: string) => void }) {
+function LocalAgents({ client, vendors, agents, onConnected, onPrompt }: { client: ChatClient; vendors: Vendor[]; agents: FoundAgent[] | undefined; onConnected: (agentId: string, note?: string) => void; onPrompt: (r: { code: string; prompt: string }) => void }) {
   const [naming, setNaming] = useState<string>()
   const [name, setName] = useState('')
   const [failed, setFailed] = useState('')
   const { busy, error, run } = useAsync()
   const connect = (a: FoundAgent, name?: string) => run(async () => {
     const r = await connectLocal(client, a, name)
-    if (r) onConnected(r.agentId, r.note)
+    if (r?.agentId !== undefined) onConnected(r.agentId, r.note)
+    else if (r) onPrompt(r)
   })
   // OpenClaw、Hermes 没装很正常，不用提
   const missing = vendors.filter((v) => isBridge(v) && !agents?.some((a) => a.vendor === v)).map((v) => VENDOR_LABEL[v])
@@ -185,7 +206,7 @@ function LocalAgents({ client, vendors, agents, onConnected }: { client: ChatCli
   return (
     <>
       {!agents && <p className="hint small">正在扫描…</p>}
-      {agents?.map((a) => (
+      {agents && <AgentRows agents={agents}>{(a) => (
         <div key={a.key} className="local-agent">
           <Avatar name={a.name} id={a.key} kind="agent" vendor={a.vendor} size={36} />
           <div className="row-main">
@@ -205,10 +226,10 @@ function LocalAgents({ client, vendors, agents, onConnected }: { client: ChatCli
           ) : a.bot ? (
             <button className="btn ghost small" onClick={() => onConnected(a.bot!.id)}>打开</button>
           ) : (
-            <button className="btn small" disabled={busy} onClick={() => void connect(a)}>接入</button>
+            <button className={a.vendor === 'orca' ? 'btn ghost small' : 'btn small'} disabled={busy} onClick={() => void connect(a)}>接入</button>
           )}
         </div>
-      ))}
+      )}</AgentRows>}
       {agents && missing.length > 0 && <p className="hint small">没找到 {missing.join('、')}。装好并登录后回到这里，会自动出现。</p>}
       {(error || failed) && <div className="form-error" role="alert">{error || failed}</div>}
     </>
@@ -221,16 +242,23 @@ export function localHint(a: FoundAgent): string {
     if (!a.local?.enabled) return '未启用'
     return a.local.error ?? (a.local.working ? '正在干活' : '已启用')
   }
+  // 已经在 Orca 那一组里了，不用再说是谁的
+  if (a.vendor === 'orca') return a.bot ? '已接入' : ''
   const label = VENDOR_LABEL[a.vendor]
   if (a.bot) return `${label} 里的 Bot，已接入`
   return `${label} 里的 Bot${a.elsewhere ? `，现在接在 ${a.elsewhere}` : ''}。会装上插件并重启它的 Gateway`
+}
+
+/** 从机器下面点了接入的 Orca Bot：给出要发给它的话 */
+export function OrcaPrompt({ r, onClose }: { r: { code: string; prompt: string }; onClose: () => void }) {
+  return <Modal title="接入 Orca Bot" onClose={onClose} wide><PromptResult vendor="orca" label="Orca" email="" r={r} onClose={onClose} /></Modal>
 }
 
 function PromptResult({ vendor, label, email, r, onClose }: { vendor: Vendor; label: string; email: string; r: { code: string; prompt: string }; onClose: () => void }) {
   const { copied, copy } = useCopy()
   return (
     <>
-      <p className="hint">复制下面这段话，发给你的 {label}。接入码 <b>{r.code}</b> 在 30 分钟内有效，只能使用一次。</p>
+      <p className="hint">复制下面这段话，{vendor === 'orca' ? '发到这个 Bot 的 Home Chat' : `发给你的 ${label}`}。接入码 <b>{r.code}</b> 在 30 分钟内有效，只能使用一次。</p>
       <pre className="prompt">{r.prompt}</pre>
       <div className="modal-actions">
         <button className="btn" onClick={() => void copy(r.prompt)}>{copied ? '已复制 ✓' : '复制提示词'}</button>

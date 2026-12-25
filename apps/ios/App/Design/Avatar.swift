@@ -111,31 +111,42 @@ struct MachineTag: View {
     }
 }
 
+/// 太长的机器名省略中间，留住结尾的编号。和网页一致
+nonisolated func shortMachine(_ name: String) -> String { name.count > 14 ? "\(name.prefix(6))…\(name.suffix(4))" : name }
+
+/// 聊天页里的机器名只是补充说明：一行灰色小字，不抢名字和消息
+struct MachineNote: View {
+    var name: String
+
+    var body: some View {
+        Text(shortMachine(name)).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
+            .accessibilityLabel("在 \(name) 上运行")
+    }
+}
+
 /// Bot 的名字，下面标出它在哪台机器上。云端的没有第二行
 struct BotName: View {
     var name: String
     var machine: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(name)
-            if let machine { MachineTag(name: machine) }
+            if let machine { MachineNote(name: machine) }
         }.lineLimit(1)
     }
 }
 
-/// 名字后面的标记，一眼分清人和 Bot
+/// 名字后面的说明：别人的写「谁的 Bot」，自己的写是哪家的、在哪台机器上。名字和图标已经说清楚了就不显示
 struct BotTag: View {
     var member: Member
     var me: String
+    var machine: String?
 
     var body: some View {
-        let label = member.vendor.map { Vendor.of($0).label } ?? "Bot"
-        Text(member.owner(besides: me).map { "\($0) 的 Bot" } ?? (member.name.contains(label) ? "Bot" : label))
-            .lineLimit(1)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Theme.fill, in: .capsule)
+        let label = Vendor.of(member.vendor).label
+        let text = member.owner(besides: me).map { "\($0) 的 Bot" }
+            ?? [member.name.contains(label) ? nil : label, machine.map(shortMachine)].compactMap(\.self).joined(separator: " · ")
+        if !text.isEmpty { Text(text).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle) }
     }
 }

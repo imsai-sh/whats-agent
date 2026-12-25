@@ -761,14 +761,15 @@ final class Store {
     /// 在服务器上运行的安装命令，只能用一次
     func machineCommand() async throws -> Install { try await api.send("POST", "/machines") }
 
-    /// 开关服务器上的一个 Agent，那边做完才返回。返回还差的那一步
-    @discardableResult
-    func operate(_ machine: String, _ input: [String: JSON]) async throws -> String? {
-        nonisolated struct R: Decodable { var error: String?; var note: String? }
-        let r: R = try await api.send("POST", "/machines/\(machine)/agents", input)
+    /// note：还差的那一步。prompt：Orca 的 Bot 要主人把这段话发给它，才算接完
+    nonisolated struct Operated: Decodable { var error: String?; var note: String?; var prompt: String? }
+
+    /// 开关服务器上的一个 Agent，那边做完才返回
+    func operate(_ machine: String, _ input: [String: JSON]) async throws -> Operated {
+        let r: Operated = try await api.send("POST", "/machines/\(machine)/agents", input)
         try? await refresh()
         if let error = r.error { throw APIError(status: 0, code: "machine", message: error) }
-        return r.note
+        return r
     }
 
     /// 给一个 Bot 所在的机器改名，那台机器上的 Bot 都跟着变。留空就用机器自己的名字

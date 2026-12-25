@@ -10,7 +10,7 @@ import { MessageStatus, OwnerOnlyNote } from './Delivery.tsx'
 import type { Pick } from './Dialogs.tsx'
 import { MeetingBar } from './Meeting.tsx'
 import { Attachment, CopyButton, RichText } from './MessageBody.tsx'
-import { Icon, MachineTag, type Point } from './ui.tsx'
+import { Icon, type Point } from './ui.tsx'
 
 function agentPresence(agent: Member) {
   if (agent.online) return '在线'
@@ -136,9 +136,9 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
         <div className="chat-title">
           <div className="chat-name">
             <span>{convTitle(conv, me)}</span>
-            {other?.kind === 'agent' && <BotTag name={other.name} vendor={other.vendor} />}
+            {other?.kind === 'agent' && <BotTag name={other.name} vendor={other.vendor} machine={machine} />}
           </div>
-          {subtitle && <div className="chat-sub"><MachineTag name={machine} />{online !== undefined && <i className={online ? 'dot on' : 'dot'} />}{subtitle}</div>}
+          {subtitle && <div className="chat-sub">{online !== undefined && <i className={online ? 'dot on' : 'dot'} />}{subtitle}</div>}
         </div>
         {conv.kind !== 'direct' && agents.length > 0 && !conv.meeting?.endedAt && (
           <button className="room-switch" title="看看大家在做什么" onClick={onLive}><Icon name="room" size={17} />现场</button>
@@ -239,8 +239,7 @@ function MessageRow({ m, prev, conv, client, showStatus, firstNew, onProfile }: 
           {!mine && conv.kind !== 'direct' && !grouped && (
             <div className="msg-name">
               {name}
-              {agent && <BotTag name={name} vendor={sender?.vendor} owner={ownerOf(sender, me.id)} />}
-              {agent && <MachineTag name={client.getState().agents.find((a) => a.id === m.senderId)?.machine} />}
+              {agent && <BotTag name={name} vendor={sender?.vendor} owner={ownerOf(sender, me.id)} machine={client.getState().agents.find((a) => a.id === m.senderId)?.machine} />}
             </div>
           )}
           <div className="msg-line">

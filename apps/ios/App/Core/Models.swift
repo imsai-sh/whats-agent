@@ -325,6 +325,8 @@ nonisolated struct Agent: Codable, Hashable, Sendable, Identifiable {
     var setupPending: Bool?
     /// 它跑在哪台机器上，如 Mac mini、web-01。云端的没有
     var machine: String?
+    /// 在那台机器上是哪个 Bot，只有 Orca 的有
+    var localId: String?
     var wakeEmail: String?
     var webhook: Webhook?
     var createdAt: Double
@@ -371,7 +373,7 @@ nonisolated struct Machine: Codable, Hashable, Sendable, Identifiable {
     /// 已经移除的 Bot 不算。命令行 Agent 用开关，OpenClaw、Hermes 接进来就一直在
     func rows(_ mine: [Agent]) -> [Row] {
         found.flatMap { f -> [Row] in
-            let fresh = Row(id: "\(id):\(f.vendor):\(f.id)", name: f.name, found: f, connected: mine.contains { $0.id == f.agentId })
+            let fresh = Row(id: "\(id):\(f.vendor):\(f.id)", name: f.name, found: f, connected: mine.contains { f.vendor == "orca" ? $0.localId == f.id : $0.id == f.agentId })
             let running = bots.compactMap { b in
                 b.vendor == f.vendor ? mine.first { $0.id == b.agentId }.map { Row(id: b.agentId, name: $0.name, found: f, bot: b, connected: true) } : nil
             }

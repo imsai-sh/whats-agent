@@ -8,7 +8,8 @@ import { codex } from './codex.ts'
 import type { Engine } from './engine.ts'
 import { find } from './exec.ts'
 import { attachGateway, outdatedGateways, scanGateways, updateGateway } from './gateways.ts'
-import { Im, pair, Revoked, type Fetch } from './im.ts'
+import { Im, pair, place, Revoked, type Fetch } from './im.ts'
+import { scanOrca } from './orca.ts'
 import { Projects } from './projects.ts'
 import { run } from './runner.ts'
 import { plain, type Bot, type Store, type Vault } from './store.ts'
@@ -65,7 +66,7 @@ export class Bridge {
   async scan(server: string): Promise<LocalAgent[]> {
     const engines = Object.entries(this.engines) as [BridgeVendor, Engine][]
     const found = await Promise.all(engines.map(async ([vendor, e]) => ((await find(e.command)) ? [{ vendor, id: '', name: VENDORS[vendor].label }] : [])))
-    return [...found.flat(), ...(await scanGateways(server))]
+    return [...found.flat(), ...(await Promise.all([scanOrca(), scanGateways(server)])).flat()]
   }
 
   /** OpenClaw、Hermes 里插件太旧、该更新的 */
@@ -77,9 +78,13 @@ export class Bridge {
     return updateGateway({ fetch: this.fetch, plugins: this.plugins, vendor, id })
   }
 
-  async connect(input: { server: string; code: string; vendor: LocalAgent['vendor']; id?: string }): Promise<{ agentId: string; note?: string }> {
+  /** Orca 的 Bot 只记下在这台机器上，要等主人授权，所以没有 agentId */
+  async connect(input: { server: string; code: string; vendor: BridgeVendor | GatewayVendor; id?: string }): Promise<{ agentId: string; note?: string }>
+  async connect(input: { server: string; code: string; vendor: LocalAgent['vendor']; id?: string }): Promise<{ agentId?: string; note?: string }>
+  async connect(input: { server: string; code: string; vendor: LocalAgent['vendor']; id?: string }): Promise<{ agentId?: string; note?: string }> {
     const server = input.server.replace(/\/+$/, '')
     const { vendor, code } = input
+    if (vendor === 'orca') return place(this.fetch, server, code, input.id ?? '').then(() => ({}))
     if (!isBridge(vendor)) return attachGateway({ fetch: this.fetch, plugins: this.plugins, server, code, vendor, id: input.id ?? '' })
     const account = await pair(this.fetch, server, code, vendor)
     const bot: Bot = { ...account, vendor, dir: this.makeHome(account.name), sessions: {} }

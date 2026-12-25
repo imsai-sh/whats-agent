@@ -14,7 +14,7 @@ export interface MachineReport {
 }
 
 export type MachineJob = { id: string } & (
-  | { do: 'connect'; vendor: LocalAgent['vendor']; agent: string; code: string }
+  | { do: 'connect'; vendor: Exclude<LocalAgent['vendor'], 'orca'>; agent: string; code: string }
   | { do: 'enable'; agentId: string; enabled: boolean }
 )
 
@@ -23,6 +23,9 @@ export interface MachineResult {
   error?: string
   agentId?: string
   note?: string
+  /** Orca 的 Bot 要主人把这段话发给它，才算接完 */
+  prompt?: string
+  code?: string
 }
 
 /** 给主人看的 */

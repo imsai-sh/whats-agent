@@ -128,6 +128,8 @@ export interface AgentRow {
   /** 它在哪台机器上，见 hosts.ts */
   host: string | null
   machine_id: string | null
+  /** 在那台机器上是哪个 Bot，只有 Orca 的有 */
+  local_id: string | null
   fallback: boolean
   wake_prompt: string | null
 }

@@ -1,11 +1,32 @@
-import { find } from './exec.ts'
+import { execFile } from 'node:child_process'
+import { access } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { LocalAgent } from '@agent-im/protocol'
+import { childEnv, find } from './exec.ts'
 
 /** 自己不带 Computer Use 的 Agent，借 Orca 的命令行操作电脑。Orca 桌面版要开着 */
 
 const IN_APP = '/Applications/Orca.app/Contents/Resources/bin/orca'
 
 /** 优先用 App 里的：装在系统路径上的那个链接可能是坏的 */
-export const findOrca = async () => (await find(IN_APP)) ?? (await find('orca'))
+export const findOrca = async () => (process.env.AGENT_IM_ORCA ? find(process.env.AGENT_IM_ORCA) : ((await find(IN_APP)) ?? (await find('orca'))))
+
+/** 这台机器上的 Orca Bot。用它自己的命令查，Orca 没在运行时查不到 */
+export async function scanOrca(): Promise<LocalAgent[]> {
+  // Linux 的读屏软件也叫 orca，没用过 Orca 的机器上不去碰它
+  if (!process.env.AGENT_IM_ORCA && !(await access(join(homedir(), '.orca/bots')).then(() => true, () => false))) return []
+  const path = await findOrca()
+  if (!path) return []
+  const env = await childEnv()
+  const out = await new Promise<string>((resolve) => execFile(path, ['bot', 'list', '--environment', 'local', '--json'], { env, timeout: 10_000 }, (e, stdout) => resolve(e ? '' : stdout)))
+  try {
+    const bots: { id?: unknown; name?: unknown }[] = JSON.parse(out).result.bots
+    return bots.flatMap(({ id, name }) => (typeof id === 'string' && /^[\w-]{1,64}$/.test(id) && typeof name === 'string' ? [{ vendor: 'orca' as const, id, name }] : []))
+  } catch {
+    return []
+  }
+}
 
 const COMMON = ['--app', '--json', '--no-screenshot', '--full-tree', '--window-id', '--window-index', '--screenshot-max-edge', '--screenshot-format', '--screenshot-scale']
 const ALONE = ['--json', '--no-screenshot', '--full-tree']

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { isBridge, isGateway, randomId, VENDORS, type LocalAgent, type MachineInfo, type MachineJob, type MachineReport, type MachineResult } from '@agent-im/protocol'
 import { cleanName } from './accounts.ts'
-import { createPairing, shortCode } from './agents.ts'
+import { createPairing, placePairing, shortCode } from './agents.ts'
 import { HttpError, MINUTE, now, type App } from './app.ts'
 import { closeCards } from './cards.ts'
 import { isOnline, json } from './db.ts'
@@ -105,7 +105,12 @@ export async function operate(app: App, ownerId: string, id: string, input: Reco
   }
   const agent = m.report.found.find((a) => a.vendor === input.vendor && a.id === input.agent)
   if (!agent) throw new HttpError(404, 'not_found', '这台服务器上找不到它了')
-  const { code } = await createPairing(app, ownerId, agent.vendor, agent.name)
+  const { code, prompt } = await createPairing(app, ownerId, agent.vendor, agent.name)
+  if (agent.vendor === 'orca') {
+    // 它自己连过来，那边没有要做的
+    await placePairing(app.db, code, m.host, agent.id)
+    return { code, prompt, note: `还差一步：在 Orca 里打开「${agent.name}」的 Home Chat，把接入提示词发给它。` }
+  }
   await app.db.run('UPDATE pairings SET machine_id = $2 WHERE code = $1', [code, id])
   return dispatch(app, id, { id: randomId('j_', 12), do: 'connect', vendor: agent.vendor, agent: agent.id, code })
 }
@@ -225,7 +230,7 @@ function readReport(input: Record<string, unknown>): MachineReport {
   const list = (v: unknown): Record<string, any>[] => (Array.isArray(v) ? v.slice(0, 50).filter((x) => x && typeof x === 'object') : [])
   return {
     found: list(input.found)
-      .filter((a) => isGateway(a.vendor))
+      .filter((a) => isGateway(a.vendor) || a.vendor === 'orca')
       .map((a) => ({
         vendor: a.vendor as LocalAgent['vendor'],
         id: String(a.id ?? '').slice(0, 100),
