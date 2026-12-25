@@ -42,6 +42,8 @@ em, i { font-style: normal; }
 .nav .side { justify-self: end; display: flex; align-items: center; gap: 20px; }
 .nav .side a:not(.btn) { color: var(--muted); }
 .nav .side a:not(.btn):hover { color: var(--fg); }
+.nav .fish { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.nav .fish .bot { width: 22px; }
 .logo { display: flex; align-items: center; gap: 9px; font-weight: 600; }
 .logo i, .app-icon i { display: block; width: 21px; aspect-ratio: 1; background: currentColor; mask: url('/icon.svg?v=4') center / contain no-repeat; }
 .btn { display: inline-flex; align-items: center; gap: 9px; padding: 13px 28px; border-radius: 99px; background: var(--ink); color: var(--on-ink); font-weight: 500; white-space: nowrap; transition: opacity .15s, background .15s; }
@@ -390,12 +392,32 @@ dd { margin-top: 8px; color: var(--muted); }
 .group { margin-top: clamp(70px, 9vw, 110px); }
 .group small { display: block; margin-top: 16px; font-size: 13.5px; color: var(--muted); }
 .group img { flex: none; border-radius: 16px; background: #fafafa; }
+/* 我们的另一个 App。两台手机从卡片底边探出来，一前一后 */
+.other { margin-top: 20px; scroll-margin-top: 84px; }
+.other .tile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 40px; align-items: center; padding: 0 36px; overflow: hidden; }
+.other .tile > div:first-child { padding: 56px 0; }
+.other small { display: block; font-size: 13.5px; color: var(--muted); }
+.other .name { display: flex; align-items: center; gap: 16px; margin-top: 22px; }
+.other .name .bot { width: 60px; }
+.other h3 { font-size: 34px; }
+.other .line { margin-top: 20px; font-size: 19px; font-weight: 500; color: var(--fg); }
+.other p { max-width: 25em; }
+.other .btn { margin: 30px 0 14px; }
+/* 尺寸都用 em，窄屏上改字号就整体缩小 */
+.pair { display: flex; justify-content: center; align-self: end; height: 44em; font-size: min(10px, .86vw); }
+.pair span { flex: none; align-self: flex-start; width: 24.8em; padding: .7em; border-radius: 4.2em; background: #000; box-shadow: 0 0 0 1px #48484d, 0 0 0 .3em #1c1c1f, 0 0 0 calc(.3em + 1px) #55555b, 0 2em 4.4em light-dark(#0000002e, #00000099); }
+.pair span:first-child { z-index: 1; margin-top: 4.4em; }
+.pair span:last-child { margin: 9.6em 0 0 -2.8em; }
+.pair img { display: block; width: 100%; height: auto; border-radius: 3.5em 3.5em 0 0; }
 footer { display: flex; justify-content: space-between; max-width: 1112px; margin: clamp(90px, 12vw, 150px) auto 0; padding: 26px 0 40px; font-size: 14px; border-top: 1px solid var(--line); }
 
 /* 滚动到时轻轻浮上来 */
 .rise { opacity: 0; translate: 0 24px; transition: opacity .7s, translate .9s var(--ease); }
 .rise.in { opacity: 1; translate: 0 0; }
 
+@media (max-width: 900px) {
+  .nav nav { gap: 22px; }
+}
 @media (max-width: 760px) {
   .nav { grid-template-columns: 1fr auto; height: 54px; padding: 0 18px; }
   .nav nav { display: none; }
@@ -424,7 +446,18 @@ footer { display: flex; justify-content: space-between; max-width: 1112px; margi
   .hall .chat-head > span:not(.faces) { display: none; }
   .seats { border: 0; border-top: .5px solid var(--line); }
   .ends { gap: 14px; }
+  .other { margin-top: 14px; }
+  .other .tile { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 22px; }
+  .other .tile > div:first-child { padding: 30px 0 0; }
+  .other h3 { font-size: 27px; }
+  .other .name .bot { width: 52px; }
+  .other .line { font-size: 17.5px; }
+  .pair { font-size: min(10px, 1.62vw); }
   .group .tile { flex-direction: column; align-items: flex-start; gap: 24px; }
+}
+/* 很窄的手机上只留图标 */
+@media (max-width: 380px) {
+  .nav .fish > span:last-child { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
