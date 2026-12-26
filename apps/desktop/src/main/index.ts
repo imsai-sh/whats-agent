@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { Bridge, Store, type Vault } from '@agent-im/bridge'
 import { canCall, DESKTOP_APPS, isBridge, THEMES, VENDORS, WAKERS, wokenByDesktop, type DesktopVendor, type Theme, type Waker } from '@agent-im/protocol'
 import { waitForBrowser } from './browser-login.ts'
+import { useLocalUi } from './local-ui.ts'
 import { contextMenu, setAppMenu } from './menu.ts'
 import { Sites } from './sites.ts'
 import { statusPage } from './status.ts'
@@ -266,7 +267,9 @@ function createWindow() {
       open()
     }, 3000)
   }
-  void show(false).then(open)
+  void show(false)
+    .then(() => (import.meta.env.VITE_LOCAL_UI ? useLocalUi(w.webContents, home) : undefined))
+    .then(open)
 
   const web = w.webContents
   contextMenu(web)
