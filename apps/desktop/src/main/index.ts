@@ -45,10 +45,7 @@ function start() {
     },
   })
   updater.start()
-  setAppMenu(
-    () => void checkUpdate(),
-    mac ? (Object.keys(DESKTOP_APPS) as DesktopVendor[]).filter((v) => DESKTOP_APPS[v].site).map((v) => ({ label: VENDORS[v].label, open: () => sites.open(v) })) : [],
-  )
+  setAppMenu(() => void checkUpdate())
 
   // 只放行网页用得到的权限
   const allowed = ['clipboard-sanitized-write', 'notifications', 'fullscreen']

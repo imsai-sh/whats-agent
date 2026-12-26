@@ -153,15 +153,19 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
           <span className="row-sub wake-status">{status()}</span>
         </div>
         {site && login !== 'in' && !calling && <button className="btn small" disabled={busy} onClick={visit}>登录</button>}
+        {active && local && (!site || login === 'in') && !calling && <button className="btn ghost small" disabled={busy || !!local.working} onClick={test}>试一次</button>}
         {active && (
           <button className={menu ? 'icon-btn on' : 'icon-btn'} aria-label={`${bot.name} 的更多操作`} title="更多" onClick={(e) => setMenu(below(e.currentTarget))}><Icon name="more" size={18} /></button>
         )}
         <input type="checkbox" role="switch" className="switch" aria-label={`守护 ${bot.name}`} checked={active} disabled={busy || !via || blocked}
-          onChange={() => void run(() => client.setFallback(bot.id, !bot.fallback))} />
+          onChange={() => void run(async () => {
+            await client.setFallback(bot.id, !bot.fallback)
+            // 刚打开又没登录过：接着就去登录，不用再找入口
+            if (!bot.fallback && local?.via === 'claude' && local.sites && !local.sites[vendor] && DESKTOP_APPS[vendor].site) await desktop!.openSite!({ vendor })
+          })} />
       </div>
       {menu && (
         <Popover at={menu} label={`${bot.name} 的更多操作`} className="menu" onClose={() => setMenu(undefined)}>
-          {local && !busy && !local.working && <MenuItem icon="play" onClick={pick(test)}>现在试一次</MenuItem>}
           {login && <MenuItem icon="globe" onClick={pick(visit)}>打开网页</MenuItem>}
           <MenuItem icon="edit" onClick={pick(() => setOpen(true))}>改提示词</MenuItem>
           {login && <MenuItem icon="logout" onClick={pick(() => void run(() => desktop!.signOutSite!({ vendor })))}>退出登录</MenuItem>}
@@ -182,8 +186,11 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
 }
 
 /** 接入 Bot 时的开关，默认关。打开时还没选过由谁来守护，就在下面接着选 */
-export function FallbackField({ client, value, onChange, onConnect }: { client: ChatClient; value: boolean; onChange: (on: boolean) => void; onConnect: () => void }) {
+export function FallbackField({ client, vendor, value, onChange, onConnect }: { client: ChatClient; vendor: DesktopVendor; value: boolean; onChange: (on: boolean) => void; onConnect: () => void }) {
   const [ready] = useState(!!useClientState(client).desktopWake)
+  const local = useLocalWaker()
+  const site = local?.via === 'claude' && local.sites && DESKTOP_APPS[vendor].site
+  const login = site && local.sites![vendor]
   return (
     <div className="access-field">
       <label>
@@ -192,6 +199,12 @@ export function FallbackField({ client, value, onChange, onConnect }: { client: 
       </label>
       <p className="row-sub">有新消息而它没在收时，让你电脑上的 Agent 去提醒它。</p>
       {value && !ready && <WakerPicker client={client} onConnect={onConnect} />}
+      {value && site && (
+        <div className="wake-empty">
+          <span className="row-sub wake-status">{login === 'in' ? <><Icon name="check" size={13} />{site} 已登录</> : `登录一次 ${site}，之后自动提醒`}</span>
+          {login !== 'in' && <button type="button" className="btn small" onClick={() => void desktop!.openSite!({ vendor })}>登录</button>}
+        </div>
+      )}
     </div>
   )
 }
