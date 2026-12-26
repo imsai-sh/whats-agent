@@ -106,10 +106,21 @@ export interface DesktopApi {
   removeWaker?(): Promise<void>
   /** 现在就去看一次。sent：发了提醒；busy：它在忙，没打扰。prompt：主人写的，不传用默认的。旧版什么都不返回 */
   testWaker?(input: { vendor: DesktopVendor; prompt?: string }): Promise<'sent' | 'busy' | void>
-  /** 在自带的浏览器里打开它的网页，给主人登录用。只能是有 site 的。旧版没有 */
-  openSite?(input: { vendor: DesktopVendor }): Promise<void>
-  /** 清掉它在自带的浏览器里的登录信息。先在系统弹窗里问一句 */
-  signOutSite?(input: { vendor: DesktopVendor }): Promise<void>
+  /** 自带的浏览器，嵌在窗口里显示。只能打开有 site 的那几个网站。旧版没有 */
+  browser?: {
+    /** 把它的网页放在窗口的这个位置，挪动和改大小也用它。网页盖在界面上面，上面有弹窗时要先 hide */
+    show(input: { vendor: DesktopVendor; at: { x: number; y: number; width: number; height: number } }): Promise<void>
+    /** 收回后台。正在做的事不受影响 */
+    hide(): Promise<void>
+    /** 没打开过是 null */
+    state(input: { vendor: DesktopVendor }): Promise<SiteState | null>
+    /** stop：叫停正在操作的守护 Agent */
+    act(input: { vendor: DesktopVendor; action: 'back' | 'reload' | 'stop' }): Promise<void>
+    /** 清掉它的登录信息。先在系统弹窗里问一句 */
+    signOut(input: { vendor: DesktopVendor }): Promise<void>
+    /** state 有变化时通知，返回取消订阅的函数 */
+    onChange(fn: () => void): () => void
+  }
   /** 窗口外观跟着网页里选的走。有这个方法的 Mac 版窗口带系统毛玻璃，网页的底色要半透明；旧版没有 */
   setTheme?(theme: Theme): Promise<void>
   /** 新版本的情况。0.8.0 和更早的版本没有这几个方法，不会自己更新 */
@@ -118,6 +129,20 @@ export interface DesktopApi {
   installUpdate?(): Promise<void>
   /** 新版本的情况有变化时通知，返回取消订阅的函数 */
   onUpdate?(fn: () => void): () => void
+}
+
+/** 自带的浏览器里一个网站的样子 */
+export interface SiteState {
+  /** 现在在哪个网站。登录时会跳去别的网站，要让主人看得到 */
+  host: string
+  canGoBack: boolean
+  loading: boolean
+  /** 网站没响应：正在重试，或试了几次都不行 */
+  trouble?: 'retrying' | 'down'
+  /** 守护 Agent 正在做的这一步 */
+  step?: string
+  /** 守护 Agent 上一次的结果 */
+  result?: { ok: boolean; text: string }
 }
 
 export interface DesktopUpdate {

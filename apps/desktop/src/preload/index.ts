@@ -14,8 +14,18 @@ const api: DesktopApi = {
   setWaker: (input) => ipcRenderer.invoke('bridge:setWaker', input),
   removeWaker: () => ipcRenderer.invoke('bridge:removeWaker'),
   testWaker: (input) => ipcRenderer.invoke('bridge:testWaker', input),
-  openSite: (input) => ipcRenderer.invoke('bridge:openSite', input),
-  signOutSite: (input) => ipcRenderer.invoke('bridge:signOutSite', input),
+  browser: {
+    show: (input) => ipcRenderer.invoke('bridge:showSite', input),
+    hide: () => ipcRenderer.invoke('bridge:hideSite'),
+    state: (input) => ipcRenderer.invoke('bridge:siteState', input),
+    act: (input) => ipcRenderer.invoke('bridge:siteAct', input),
+    signOut: (input) => ipcRenderer.invoke('bridge:signOutSite', input),
+    onChange(fn) {
+      const listener = () => fn()
+      ipcRenderer.on('site:change', listener)
+      return () => ipcRenderer.off('site:change', listener)
+    },
+  },
   setTheme: (theme) => ipcRenderer.invoke('bridge:setTheme', theme),
   onChange(fn) {
     const listener = () => fn()

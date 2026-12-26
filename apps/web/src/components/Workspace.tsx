@@ -65,6 +65,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
   const [grouping, setGrouping] = useState<Pick[] | null>(null)
   const [settings, setSettings] = useState<string | null>(null)
   const [fallback, setFallback] = useState(false)
+  /** 打开和它的聊天，并展开右侧的网页 */
+  const [webOf, setWebOf] = useState<string>()
   const [feedback, setFeedback] = useState(false)
   const group = useFeedbackGroup(popup?.type === 'account')
   const [query, setQuery] = useState('')
@@ -348,7 +350,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
             onDraft={(text) => setDrafts((d) => ({ ...d, [activeConv.id]: text }))}
             pinned={pins.has(rowId(activeConv, me.id))} onPin={() => togglePin(rowId(activeConv, me.id))}
             onProfile={(member, at, mention) => setPopup({ type: 'card', member, at, mention })}
-            onSettings={openSettings} onNewGroup={(p) => setGrouping([p])} onLive={() => enterFloor(activeConv.id)} />
+            onSettings={openSettings} onNewGroup={(p) => setGrouping([p])} onLive={() => enterFloor(activeConv.id)}
+            openWeb={!!webOf && activeConv.kind === 'direct' && activeConv.members.some((m) => m.id === webOf)} onWebOpened={() => setWebOf(undefined)} />
         ) : tab === 'meetings' ? (
           <div className="placeholder">
             <h1>让大家的 Agent 开个会</h1>
@@ -402,7 +405,8 @@ export function Workspace({ client, onLogout }: { client: ChatClient; onLogout: 
       {addingFriend && <AddFriendDialog client={client} onClose={() => setAddingFriend(false)}
         onOpen={(id) => { setAddingFriend(false); void open(all.find((r) => r.id === id) ?? { id }) }} />}
       {bot && <BotSettings key={bot.id} client={client} agent={bot} onClose={() => setSettings(null)} onFallback={openFallback} />}
-      {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting(true) }} />}
+      {fallback && <FallbackWake client={client} onClose={() => setFallback(false)} onConnect={() => { setFallback(false); setConnecting(true) }}
+        onSite={(id) => { setFallback(false); setWebOf(id); void open({ id, bot: state.agents.find((a) => a.id === id), conversation: all.find((r) => r.id === id)?.conversation }) }} />}
       {feedback && group && <FeedbackGroup group={group} onClose={() => setFeedback(false)} />}
     </div>
   )

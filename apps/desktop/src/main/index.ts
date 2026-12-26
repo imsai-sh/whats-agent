@@ -33,7 +33,7 @@ else void app.whenReady().then(start)
 function start() {
   // 打包后插件在安装包的资源目录里，见 electron-builder.yml
   const plugins = app.isPackaged ? join(process.resourcesPath, 'plugins') : join(app.getAppPath(), '../../plugins')
-  sites = new Sites(() => onChange())
+  sites = new Sites(() => win, () => onChange(), () => win?.webContents.send('site:change'))
   bridge = new Bridge({ store: openStore(), vault, plugins, browser: sites, fetch: (url, init) => net.fetch(String(url), init), log: (m) => console.log(m), onChange })
   bridge.start()
   restoreTheme()
@@ -66,7 +66,20 @@ function start() {
   handle('setWaker', setWaker)
   handle('removeWaker', () => bridge.waker.remove())
   handle('testWaker', (input: { vendor?: unknown; prompt?: unknown } | undefined) => bridge.waker.test(input?.vendor, input?.prompt))
-  handle('openSite', (input: { vendor?: unknown } | undefined) => sites.open(siteVendor(input?.vendor)))
+  handle('showSite', (input: { vendor?: unknown; at?: Partial<Record<'x' | 'y' | 'width' | 'height', unknown>> } | undefined) => {
+    // 网页说的是它自己的像素，放大缩小过就要换算
+    const zoom = win!.webContents.getZoomFactor()
+    const [x, y, width, height] = (['x', 'y', 'width', 'height'] as const).map((k) => Math.round(Number(input?.at?.[k]) * zoom)) as [number, number, number, number]
+    if (![x, y, width, height].every((n) => n >= 0 && n < 20_000)) throw new Error('参数不正确')
+    sites.show(siteVendor(input?.vendor), { x, y, width, height })
+  })
+  handle('hideSite', () => sites.hide())
+  handle('siteState', (input: { vendor?: unknown } | undefined) => sites.state(siteVendor(input?.vendor)))
+  handle('siteAct', (input: { vendor?: unknown; action?: unknown } | undefined) => {
+    const action = (['back', 'reload', 'stop'] as const).find((a) => a === input?.action)
+    if (!action) throw new Error('参数不正确')
+    sites.act(siteVendor(input?.vendor), action)
+  })
   handle('signOutSite', async (input: { vendor?: unknown } | undefined) => {
     const vendor = siteVendor(input?.vendor)
     const { label } = VENDORS[vendor]
@@ -169,7 +182,7 @@ async function allowWaker(input: { via?: unknown } | undefined) {
   const name = WAKERS[via as Waker]
   const bots = (Object.keys(DESKTOP_APPS) as DesktopVendor[]).filter((v) => canCall(via as Waker, v))
   const names = (app: boolean) => bots.filter((v) => !!DESKTOP_APPS[v].bundle === app).map((v) => VENDORS[v].label).join('、')
-  const front = via === 'codex' ? '' : `\n\n${via === 'claude' ? `在 WhatsAgent 自带的浏览器里登录过的，就在那个窗口里操作；没登录过的用 Chrome 里的 Claude 插件。${names(true)}` : '它'}要占用屏幕，会等你离开电脑时才做，你一回来就停。`
+  const front = via === 'codex' ? '' : `\n\n${via === 'claude' ? `在 WhatsAgent 自带的浏览器里登录过的，就在后台操作，聊天右侧的「网页」里看得到；没登录过的用 Chrome 里的 Claude 插件。${names(true)}` : '它'}要占用屏幕，会等你离开电脑时才做，你一回来就停。`
   const ok = await confirm(
     `让 ${name} 当守护 Agent？`,
     `Bot 有新消息却没在收时，${name} 会用你的浏览器和已登录的账号打开它的网页（${names(false)}），或操作它的桌面 App（${names(true)}），按你写的提示词，以你的名义提醒它。过程中它能看到打开的页面。${front}`,
@@ -248,6 +261,7 @@ function createWindow() {
   win = w
   w.once('ready-to-show', () => w.show())
   let retry: NodeJS.Timeout | undefined
+  w.on('close', () => sites.hide())
   w.on('closed', () => {
     clearInterval(retry)
     win = undefined
@@ -280,6 +294,8 @@ function createWindow() {
     if (isMain && code !== -3 && isOurs(url)) offline()
   })
   web.on('did-navigate', (_e, url, status) => {
+    // 界面重新载入了，侧边栏要由它重新打开
+    sites.hide()
     if (status >= 500 && isOurs(url)) offline()
   })
 

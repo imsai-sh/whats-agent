@@ -1,4 +1,4 @@
-import { DESKTOP_API, isBridge, isGateway, isNewer, VENDORS, type AgentInfo, type DesktopApi, type DesktopUpdate, type LocalAgent, type LocalBot, type MachineInfo } from '@agent-im/protocol'
+import { DESKTOP_API, isBridge, isGateway, isNewer, VENDORS, type AgentInfo, type DesktopApi, type DesktopUpdate, type LocalAgent, type LocalBot, type LocalWaker, type MachineInfo } from '@agent-im/protocol'
 import { useEffect, useState } from 'react'
 import type { ChatClient } from './client.ts'
 
@@ -46,6 +46,21 @@ export function useDesktopUpdate(): DesktopUpdate | undefined {
     return () => clearInterval(timer)
   }, [])
   return update
+}
+
+/** 能在这台电脑上设置守护 Agent：Mac 上的新版桌面版 */
+export const canGuard = !!desktop?.setWaker && desktop.platform === 'darwin'
+
+/** 负责守护的是不是这台电脑，和它正在做什么 */
+export function useLocalWaker() {
+  const [waker, setWaker] = useState<LocalWaker | null>(null)
+  useEffect(() => {
+    if (!canGuard) return
+    const load = () => void desktop!.waker!().then(setWaker, () => {})
+    load()
+    return desktop!.onChange(load)
+  }, [])
+  return waker
 }
 
 /** 接在这台电脑上的 Bot */
