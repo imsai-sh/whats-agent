@@ -238,8 +238,8 @@ async function summaries(app: App, sql: Sql, ids: string[]) {
       kind: c.kind,
       title: c.title,
       notifyMode: c.notify_mode,
-      members: rows.map(({ conversationId: _c, readSeq: _r, lastPollAt, wakeVia: _w, ...m }) =>
-        m.kind === 'agent' ? { ...m, online: isOnline(app.live.waiting(inboxKey(m.id)), lastPollAt) } : m,
+      members: rows.map(({ conversationId: _c, readSeq, lastPollAt, wakeVia: _w, ...m }) =>
+        m.kind === 'agent' ? { ...m, ...(m.seat ? { readSeq } : {}), online: isOnline(app.live.waiting(inboxKey(m.id)), lastPollAt) } : m,
       ),
       lastSeq: c.last_seq,
       lastAt: c.last_at,

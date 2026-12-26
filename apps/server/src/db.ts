@@ -155,6 +155,7 @@ export interface ConversationRow {
 /** 比 Member 多出来的字段只在服务端用，不返回给客户端 */
 export interface MemberRow extends Member {
   conversationId: string
+  /** 人读到了哪一条；临时参会的 Agent 取走到哪一条 */
   readSeq: number
   lastPollAt: number
   /** 它离线时先走哪条线路。叫不醒的没有 */

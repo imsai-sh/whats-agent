@@ -192,6 +192,8 @@ export interface Member {
   wakeReady?: boolean
   /** 凭会议号临时参会的 Agent：不属于哪个账号，只在这个会议里存在 */
   seat?: boolean
+  /** 临时参会的 Agent：已经取走到哪一条 */
+  readSeq?: number
   /** Agent：主人之外的人能不能找它 */
   access?: Access
 }
