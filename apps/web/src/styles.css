@@ -546,6 +546,12 @@ button.status:hover { color: var(--fg); }
 .wake-prompt-foot .link { font-size: 12.5px; white-space: nowrap; }
 .wake-bot .link { font-size: 13px; white-space: nowrap; }
 .wake-bot .failed { color: var(--danger); }
+.wake-status { display: flex; align-items: center; gap: 5px; margin-top: 1px; }
+.wake-status > .icon { color: var(--ok); }
+.wake-status .spinner { flex: none; }
+.wake-bot .btn { flex: none; }
+.wake-bot .icon-btn { margin: 0 -4px; }
+.wake-bot .icon-btn .icon { stroke-width: 2.6; }
 .wake-bots.off { opacity: .5; }
 .wake-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: .5px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .wake-foot .link { font-size: 12.5px; }
@@ -646,9 +652,38 @@ button.status:hover { color: var(--fg); }
   .msg-tools, .search kbd { display: none; }
 }
 
+/* ---------- 侧边栏里的网页 ---------- */
+.side-tabs { flex: none; width: 132px; margin-left: -6px; }
+.side-btn { position: relative; }
+.side-dot { position: absolute; top: 5px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 2px var(--panel); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .35; } }
+.info.site { width: min(var(--site-width), calc(100% - 320px)); position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.site-grip { position: absolute; inset: 0 auto 0 0; width: 6px; z-index: 1; cursor: col-resize; touch-action: none; }
+.site-bar { position: relative; flex: none; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 8px; border-bottom: .5px solid var(--line); font-size: 12.5px; }
+.site-bar .icon-btn { width: 28px; height: 28px; }
+.site-bar .icon-btn:disabled { opacity: .35; background: none; }
+.site-host { flex: none; display: flex; align-items: center; gap: 4px; margin-left: 4px; color: var(--muted); max-width: 45%; white-space: nowrap; }
+.site-status { flex: 1; min-width: 0; display: flex; justify-content: flex-end; padding: 0 6px 0 14px; }
+.site-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.site-text .icon { display: inline-block; vertical-align: -2px; margin-right: 4px; color: var(--ok); }
+.site-text i { font-style: normal; color: var(--muted); margin-right: 6px; }
+.site-text:has(i) { color: var(--fg); }
+.site-text.bad { color: var(--danger); }
+.site-bar .btn { flex: none; }
+.site-line { position: absolute; inset: auto 0 -1px; height: 2px; overflow: hidden; }
+.site-line::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 28%; border-radius: 2px; background: var(--ink); animation: site-go 1.8s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes site-go { from { transform: translateX(-100%); } to { transform: translateX(460%); } }
+.site-page { flex: 1; min-height: 0; margin-left: 6px; display: grid; }
+.site-trouble { place-self: center; display: grid; justify-items: center; gap: 8px; padding: 24px 24px 12%; text-align: center; }
+.site-trouble b { margin-top: 8px; font-size: 14.5px; }
+.site-trouble p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.site-trouble .btn { margin-top: 8px; }
+.site-notice { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px 8px 20px; border-bottom: .5px solid var(--line); font-size: 12.5px; color: var(--muted); }
+
 /* ---------- 窄窗口：详情盖在聊天上 ---------- */
 @media (max-width: 1040px) {
   .info { position: absolute; right: 0; top: 0; bottom: 0; z-index: 15; box-shadow: -10px 0 30px #00000026; }
+  .info.site { position: absolute; width: min(var(--site-width), calc(100% - 48px)); }
 }
 
 /* ---------- 手机：单栏，导航移到底部 ---------- */

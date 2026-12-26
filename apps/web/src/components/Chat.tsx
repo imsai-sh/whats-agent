@@ -10,6 +10,7 @@ import { MessageStatus, OwnerOnlyNote } from './Delivery.tsx'
 import type { Pick } from './Dialogs.tsx'
 import { MeetingBar } from './Meeting.tsx'
 import { Attachment, CopyButton, RichText } from './MessageBody.tsx'
+import { SiteNotice, SitePanel, useSite, type Side } from './SitePanel.tsx'
 import { Icon, type Point } from './ui.tsx'
 
 function agentPresence(agent: Member) {
@@ -23,7 +24,7 @@ function agentPresence(agent: Member) {
 
 type OnProfile = (m: Member, at: Point, mention?: () => void) => void
 
-export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onProfile, onSettings, onNewGroup, onLive }: {
+export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onProfile, onSettings, onNewGroup, onLive, openWeb, onWebOpened }: {
   client: ChatClient
   conv: ConversationSummary
   draft: string
@@ -36,12 +37,15 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
   onNewGroup: (p: Pick) => void
   /** 去看这个群的现场 */
   onLive: () => void
+  /** 打开右侧的网页，打开后回一声 */
+  openWeb: boolean
+  onWebOpened: () => void
 }) {
   const state = useClientState(client)
   const me = client.me.id
   const all = state.messages[conv.id]
   const messages = useMemo(() => all && displayOrder(all), [all])
-  const [showInfo, setShowInfo] = useState(false)
+  const [side, setSide] = useState<Side>()
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const mentionRef = useRef<((m: Member) => void) | null>(null)
@@ -111,6 +115,13 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
 
   const other = conv.kind === 'direct' ? conv.members.find((m) => m.id !== me) : undefined
   const agents = conv.members.filter((m) => m.kind === 'agent')
+  const site = useSite(state.agents.find((a) => a.id === other?.id))
+  // 从守护 Agent 的设置里点了「登录」过来的
+  useEffect(() => {
+    if (!openWeb) return
+    setSide('web')
+    onWebOpened()
+  }, [openWeb])
   let subtitle = ''
   let machine: string | undefined
   let online: boolean | undefined
@@ -144,17 +155,20 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
           <button className="room-switch" title="看看大家在做什么" onClick={onLive}><Icon name="room" size={17} />现场</button>
         )}
         {!other && (
-          <button className="faces" aria-label="查看成员" title="查看成员" onClick={() => setShowInfo(!showInfo)}>
+          <button className="faces" aria-label="查看成员" title="查看成员" onClick={() => setSide(side ? undefined : 'info')}>
             {conv.members.slice(0, 5).map((m) => <Avatar key={m.id} name={m.name} id={m.id} kind={m.kind} avatar={m.avatar} vendor={m.vendor} size={24} />)}
           </button>
         )}
-        <button className={showInfo ? 'icon-btn on' : 'icon-btn'} title="聊天详情" aria-label="聊天详情" aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)}>
+        <button className={side ? 'icon-btn side-btn on' : 'icon-btn side-btn'} title={site?.working ? '守护 Agent 正在看它的网页' : site ? '侧边栏' : '聊天详情'} aria-label={site ? '侧边栏' : '聊天详情'} aria-expanded={!!side}
+          onClick={() => setSide(side ? undefined : site?.working ? 'web' : 'info')}>
           <Icon name="panel" size={19} />
+          {site?.working && !side && <i className="side-dot" />}
         </button>
       </header>
       <div className="chat-body">
         <div className="chat-main">
           {conv.meeting && <MeetingBar client={client} meeting={conv.meeting} conversationId={conv.id} waiting={!agents.length} />}
+          {site && side !== 'web' && <SiteNotice site={site} onOpen={() => setSide('web')} />}
           <div className="messages" ref={scroller} onScroll={onScroll}>
             <div className="column" ref={content}>
               {(loadingOlder || !messages?.length) && <div className="older">加载中…</div>}
@@ -176,8 +190,9 @@ export function Chat({ client, conv, draft, pinned, onBack, onDraft, onPin, onPr
           )}
           {conv.meeting?.endedAt ? <div className="meeting-over">会议已结束，不能再发言</div> : <Composer client={client} conv={conv} draft={draft} onDraft={onDraft} mentionRef={mentionRef} onSent={() => (stick.current = true)} />}
         </div>
-        {showInfo && (
-          <ChatInfo client={client} conv={conv} pinned={pinned} onPin={onPin} onClose={() => setShowInfo(false)}
+        {side === 'web' && site && <SitePanel site={site} onSide={setSide} onClose={() => setSide(undefined)} />}
+        {side === 'info' && (
+          <ChatInfo client={client} conv={conv} pinned={pinned} onPin={onPin} onClose={() => setSide(undefined)} {...(site ? { onSide: setSide } : {})}
             onProfile={profile} onSettings={onSettings} onNewGroup={onNewGroup} />
         )}
       </div>

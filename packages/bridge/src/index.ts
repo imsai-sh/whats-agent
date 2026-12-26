@@ -13,11 +13,14 @@ import { scanOrca } from './orca.ts'
 import { Projects } from './projects.ts'
 import { run } from './runner.ts'
 import { plain, type Bot, type Store, type Vault } from './store.ts'
-import { DesktopWaker } from './waker.ts'
+import { DesktopWaker, type Browser } from './waker.ts'
 import { workbuddy } from './workbuddy/index.ts'
 
 export { Store, type Bot, type Vault } from './store.ts'
 export type { Fetch } from './im.ts'
+export type { Sent } from './engine.ts'
+export type { Page } from './page.ts'
+export type { Browser } from './waker.ts'
 
 const ENGINES: Record<BridgeVendor, Engine> = { claude, codex, antigravity, dsh, workbuddy: workbuddy() }
 
@@ -36,7 +39,7 @@ export class Bridge {
   readonly waker: DesktopWaker
   private running = new Map<string, { stop: AbortController; done: Promise<void>; state: { online: boolean; working: number; error?: string } }>()
 
-  constructor(opts: { store: Store; vault?: Vault; fetch?: Fetch; engines?: Record<BridgeVendor, Engine>; home?: string; plugins?: string; log?: (message: string) => void; onChange?: () => void }) {
+  constructor(opts: { store: Store; vault?: Vault; fetch?: Fetch; engines?: Record<BridgeVendor, Engine>; home?: string; plugins?: string; browser?: Browser; log?: (message: string) => void; onChange?: () => void }) {
     this.store = opts.store
     this.fetch = opts.fetch ?? globalThis.fetch
     this.engines = opts.engines ?? ENGINES
@@ -52,6 +55,7 @@ export class Bridge {
       engines: this.engines,
       enabled: () => this.store.bots.filter((b) => !b.disabled).map((b) => b.vendor),
       home: this.home,
+      ...(opts.browser ? { browser: opts.browser } : {}),
       log: this.log,
       onChange: () => this.onChange(),
     })

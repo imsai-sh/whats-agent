@@ -4,6 +4,7 @@ import type { ChatClient } from '../lib/client.ts'
 import { deafTo, shortMachine, useClientState } from '../lib/view.ts'
 import { Avatar, VENDOR_LABEL } from './Avatar.tsx'
 import { AddMembersDialog, InviteDialog, NotifyModePicker, type Pick } from './Dialogs.tsx'
+import { SideHead, type Side } from './SitePanel.tsx'
 import { Icon, Switch, useAsync, type Point } from './ui.tsx'
 
 /** 成员名字下面那行：哪家的、谁的、在哪台机器上。名字里已经写了是哪家的就不重复 */
@@ -14,12 +15,13 @@ function about(m: Member, me: string, machine?: string) {
 }
 
 /** 聊天右上角「…」打开的详情栏 */
-export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSettings, onNewGroup }: {
+export function ChatInfo({ client, conv, pinned, onPin, onClose, onSide, onProfile, onSettings, onNewGroup }: {
   client: ChatClient
   conv: ConversationSummary
   pinned: boolean
   onPin: () => void
   onClose: () => void
+  onSide?: (side: Side) => void
   onProfile: (m: Member, at: Point) => void
   onSettings: (id: string) => void
   onNewGroup: (p: Pick) => void
@@ -43,10 +45,7 @@ export function ChatInfo({ client, conv, pinned, onPin, onClose, onProfile, onSe
   const deaf = deafTo(conv, me)
   return (
     <aside className="info" aria-label="聊天详情">
-      <div className="info-head">
-        <b>{group ? `${where}详情` : '聊天详情'}</b>
-        <button className="icon-btn" aria-label="关闭" onClick={onClose}><Icon name="close" size={18} /></button>
-      </div>
+      <SideHead side="info" title={group ? `${where}详情` : '聊天详情'} onClose={onClose} {...(onSide ? { onSide } : {})} />
       {error && <div className="form-error" role="alert">{error}</div>}
 
       {conv.kind === 'group' && <section>

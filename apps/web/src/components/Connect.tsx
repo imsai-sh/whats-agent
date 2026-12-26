@@ -118,7 +118,7 @@ export function ConnectAgentDialog({ client, onClose, onConnected }: {
             </p>
           </>
         )}
-        {wokenByDesktop(vendor) && <FallbackField client={client} value={fallback} onChange={setFallback} onConnect={() => setVendor(undefined)} />}
+        {wokenByDesktop(vendor) && <FallbackField client={client} vendor={vendor} value={fallback} onChange={setFallback} onConnect={() => setVendor(undefined)} />}
         {localOnly && !isGateway(vendor) && <p className="hint small warn">现在用的是本机地址，跑在云端的 {label} 访问不到，接不上。</p>}
         <div className="modal-actions">
           <button className="btn" disabled={busy} onClick={() => void start()}>{isManual(vendor) ? '生成连接器配置' : '生成提示词'}</button>

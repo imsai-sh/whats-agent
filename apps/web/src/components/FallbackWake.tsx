@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react'
 import { canCall, DESKTOP_APPS, VENDORS, WAKE_PROMPT_MAX, WAKERS, wokenByDesktop, type AgentInfo, type DesktopVendor, type LocalWaker, type Waker } from '@agent-im/protocol'
 import type { ChatClient } from '../lib/client.ts'
-import { desktop } from '../lib/desktop.ts'
+import { canGuard, desktop, useLocalWaker } from '../lib/desktop.ts'
 import { useClientState } from '../lib/view.ts'
 import { Avatar } from './Avatar.tsx'
-import { Icon, Modal, useAsync } from './ui.tsx'
+import { below, Icon, MenuItem, Modal, Popover, useAsync, type Point } from './ui.tsx'
 
-/** 能在这台电脑上设置：Mac 上的新版桌面版 */
-const able = !!desktop?.setWaker && desktop.platform === 'darwin'
 const NAMES = (Object.keys(DESKTOP_APPS) as DesktopVendor[]).map((v) => VENDORS[v].label).join('、')
 
 /** 可选，默认全关。整个账号一个：Bot 有消息却没在收时，由一个本机 Agent 打开它的网页看一眼，停了就提醒它 */
-export function FallbackWake({ client, onClose, onConnect }: { client: ChatClient; onClose: () => void; onConnect: () => void }) {
+export function FallbackWake({ client, onClose, onConnect, onSite }: { client: ChatClient; onClose: () => void; onConnect: () => void; onSite: (botId: string) => void }) {
   const { desktopWake: on, agents } = useClientState(client)
   const bots = agents.filter((a) => wokenByDesktop(a.vendor))
   const { busy, error, run } = useAsync()
@@ -31,7 +29,7 @@ export function FallbackWake({ client, onClose, onConnect }: { client: ChatClien
       <h4 className="wake-title">守护哪些 Bot</h4>
       {bots.length ? (
         <div className={on ? 'wake-bots' : 'wake-bots off'}>
-          {bots.map((b) => <BotRow key={b.id} client={client} bot={b} via={on?.via} local={on ? local : null} />)}
+          {bots.map((b) => <BotRow key={b.id} client={client} bot={b} via={on?.via} local={on ? local : null} onSite={() => onSite(b.id)} />)}
         </div>
       ) : (
         <p className="hint small">接入 {NAMES} 后会出现在这里。</p>
@@ -55,7 +53,7 @@ export function WakerPicker({ client, onConnect }: { client: ChatClient; onConne
   const local = useLocalWaker()
 
   useEffect(() => {
-    if (!able) return
+    if (!canGuard) return
     const load = () => void desktop!.wakers!().then(setWays, () => setWays([]))
     load()
     return desktop!.onChange(load)
@@ -70,7 +68,7 @@ export function WakerPicker({ client, onConnect }: { client: ChatClient; onConne
     await desktop!.setWaker!({ via, token: token! })
   })
 
-  if (!able)
+  if (!canGuard)
     return (
       <div className="wake-empty">
         {on && <><Avatar name={WAKERS[on.via]} id={on.via} kind="agent" vendor={on.via} size={32} /><b>{WAKERS[on.via]}</b></>}
@@ -103,14 +101,17 @@ export function WakerPicker({ client, onConnect }: { client: ChatClient; onConne
   )
 }
 
-function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInfo; via?: Waker; local: LocalWaker | null }) {
+function BotRow({ client, bot, via, local, onSite }: { client: ChatClient; bot: AgentInfo; via?: Waker; local: LocalWaker | null; onSite: () => void }) {
   const { busy, error, run } = useAsync()
   const [result, setResult] = useState<'sent' | 'busy'>()
+  const [menu, setMenu] = useState<Point>()
   const vendor = bot.vendor as DesktopVendor
   const blocked = !!via && !canCall(via, vendor)
   const active = !!via && !blocked && !!bot.fallback
   const calling = local?.working === vendor
-  const failed = error || local?.errors[vendor]
+  // 自带的浏览器目前只有 Claude Code 会用。没登录过的，它改用 Chrome 里的插件
+  const site = active && local?.via === 'claude' && local.sites ? DESKTOP_APPS[vendor].site : undefined
+  const login = site && local!.sites![vendor]
   const saved = bot.wakePrompt ?? DESKTOP_APPS[vendor].prompt
   const [draft, setDraft] = useState<string>()
   const [open, setOpen] = useState(false)
@@ -124,29 +125,56 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
     await client.setWakePrompt(bot.id, value)
     setDraft(undefined)
   })
+  const pick = (fn: () => void) => () => { setMenu(undefined); fn() }
   const own = bot.webhook ? 'Webhook' : bot.wakeEmail && !bot.wakeUnverified ? '邮件' : ''
+  const plan = own === 'Webhook' ? '先用 Webhook，没来再去看' : own ? '停了就提醒，不行再发邮件' : '停了就提醒'
+  const failed = active && !calling && (error || local?.errors[vendor])
+
+  const status = () => {
+    if (blocked) return `${WAKERS[via]} 守护不了它，换一个试试`
+    if (!active) return '未打开'
+    if (calling) return <><span className="spinner tiny" />{local?.step ?? '正在看'}</>
+    if (login === 'expired') return <span className="failed" role="alert">登录过期了，重新登录一次</span>
+    if (failed) return <span className="failed" role="alert">没成功：{failed}</span>
+    if (result) return <><Icon name="check" size={13} />{result === 'busy' ? '它在忙，没打扰' : '已经提醒它'}</>
+    if (site && !login) return `登录一次 ${site}，之后自动提醒`
+    return login ? <><Icon name="check" size={13} />已登录 · {plan}</> : plan
+  }
+
   return (
     <div className="wake-item">
       <div className="wake-bot">
         <Avatar name={bot.name} id={bot.id} kind="agent" vendor={bot.vendor} size={36} />
         <div className="row-main">
           <b>{bot.name}</b>
-          {active && failed && !calling
-            ? <span className="row-sub block failed" role="alert">没成功：{failed}</span>
-            : <span className="row-sub block">{blocked ? `${WAKERS[via]} 守护不了它，换一个试试` : !active ? '未打开' : calling ? '正在看…' : result ? (result === 'busy' ? '它在忙，没打扰' : '已经提醒它') : own === 'Webhook' ? '先用 Webhook，没来再去看' : own ? '停了就提醒，不行再发邮件' : '停了就提醒'}</span>}
+          <span className="row-sub wake-status">{status()}</span>
         </div>
-        {active && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>提示词</button>}
-        {active && local && <button className="link" disabled={busy || !!local.working} onClick={test}>试一次</button>}
+        {site && login !== 'in' && !calling && <button className="btn small" disabled={busy} onClick={onSite}>登录</button>}
+        {active && local && (!site || login === 'in') && !calling && <button className="btn ghost small" disabled={busy || !!local.working} onClick={test}>试一次</button>}
+        {active && (
+          <button className={menu ? 'icon-btn on' : 'icon-btn'} aria-label={`${bot.name} 的更多操作`} title="更多" onClick={(e) => setMenu(below(e.currentTarget))}><Icon name="more" size={18} /></button>
+        )}
         <input type="checkbox" role="switch" className="switch" aria-label={`守护 ${bot.name}`} checked={active} disabled={busy || !via || blocked}
-          onChange={() => void run(() => client.setFallback(bot.id, !bot.fallback))} />
+          onChange={() => void run(async () => {
+            await client.setFallback(bot.id, !bot.fallback)
+            // 刚打开又没登录过：接着就去登录，不用再找入口
+            if (!bot.fallback && local?.via === 'claude' && local.sites && !local.sites[vendor] && DESKTOP_APPS[vendor].site) onSite()
+          })} />
       </div>
+      {menu && (
+        <Popover at={menu} label={`${bot.name} 的更多操作`} className="menu" onClose={() => setMenu(undefined)}>
+          {login && <MenuItem icon="globe" onClick={pick(onSite)}>打开网页</MenuItem>}
+          <MenuItem icon="edit" onClick={pick(() => setOpen(true))}>改提示词</MenuItem>
+          {login && <MenuItem icon="logout" onClick={pick(() => void run(() => desktop!.browser!.signOut({ vendor })))}>退出登录</MenuItem>}
+        </Popover>
+      )}
       {active && open && (
         <div className="wake-prompt">
-          <textarea aria-label={`守护 ${bot.name} 的提示词`} rows={8} maxLength={WAKE_PROMPT_MAX} placeholder={DESKTOP_APPS[vendor].prompt} value={draft ?? saved} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
+          <textarea autoFocus aria-label={`守护 ${bot.name} 的提示词`} rows={8} maxLength={WAKE_PROMPT_MAX} placeholder={DESKTOP_APPS[vendor].prompt} value={draft ?? saved} disabled={busy} onChange={(e) => setDraft(e.target.value)} />
           <div className="wake-prompt-foot">
             <span className="row-sub">写清楚打开哪里、怎么找到它、发什么</span>
             {prompt !== DESKTOP_APPS[vendor].prompt && <button className="link" disabled={busy} onClick={() => (bot.wakePrompt ? save('') : setDraft(undefined))}>恢复默认</button>}
-            {prompt !== saved && <button className="btn small" disabled={busy} onClick={() => save(prompt)}>保存</button>}
+            {prompt !== saved ? <button className="btn small" disabled={busy} onClick={() => save(prompt)}>保存</button> : <button className="link" onClick={() => setOpen(false)}>收起</button>}
           </div>
         </div>
       )}
@@ -155,8 +183,10 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
 }
 
 /** 接入 Bot 时的开关，默认关。打开时还没选过由谁来守护，就在下面接着选 */
-export function FallbackField({ client, value, onChange, onConnect }: { client: ChatClient; value: boolean; onChange: (on: boolean) => void; onConnect: () => void }) {
+export function FallbackField({ client, vendor, value, onChange, onConnect }: { client: ChatClient; vendor: DesktopVendor; value: boolean; onChange: (on: boolean) => void; onConnect: () => void }) {
   const [ready] = useState(!!useClientState(client).desktopWake)
+  const local = useLocalWaker()
+  const site = local?.via === 'claude' && local.sites && DESKTOP_APPS[vendor].site
   return (
     <div className="access-field">
       <label>
@@ -165,18 +195,7 @@ export function FallbackField({ client, value, onChange, onConnect }: { client: 
       </label>
       <p className="row-sub">有新消息而它没在收时，让你电脑上的 Agent 去提醒它。</p>
       {value && !ready && <WakerPicker client={client} onConnect={onConnect} />}
+      {value && site && !local.sites![vendor] && <p className="row-sub">接好后，在和它的聊天里登录一次 {site} 就行。</p>}
     </div>
   )
-}
-
-/** 负责守护的是不是这台电脑，和它正在做什么 */
-function useLocalWaker() {
-  const [waker, setWaker] = useState<LocalWaker | null>(null)
-  useEffect(() => {
-    if (!able) return
-    const load = () => void desktop!.waker!().then(setWaker, () => {})
-    load()
-    return desktop!.onChange(load)
-  }, [])
-  return waker
 }

@@ -44,16 +44,17 @@ ${how}输入框里有草稿就停下。最后回答「已发送」「它在忙�
 
 /**
  * 守护 Agent 能看着的产品。prompt 是默认提示词，主人能逐个 Bot 整段改。
- * 有 bundle 的操作它的桌面 App（豆包只有在 App 里才能用本机的连接器），其他的都用浏览器，打开哪里由提示词说、Agent 自己理解
+ * 有 bundle 的操作它的桌面 App（豆包只有在 App 里才能用本机的连接器），其他的都用浏览器，打开哪里由提示词说、Agent 自己理解。
+ * 有 site 的能在桌面版自带的浏览器里打开：主人登录一次，之后只在这个网站里操作
  */
-export const DESKTOP_APPS: Record<'doubao' | 'dots' | 'duet' | 'muse', { bundle?: string; prompt: string }> = {
+export const DESKTOP_APPS: Record<'doubao' | 'dots' | 'duet' | 'muse', { bundle?: string; site?: string; prompt: string }> = {
   doubao: {
     bundle: 'com.bot.pc.doubao',
     prompt: guard('打开豆包（com.bot.pc.doubao），进入收过 WhatsAgent 消息的对话，没有就新建一个，运行环境选「本地电脑」。', '用 Computer Use 操作，没有就用 orca computer 命令，一次只运行一条。'),
   },
-  dots: { prompt: guard('用浏览器打开 chatgpt.com，进入我的 dot，不是普通的 ChatGPT 或 Codex 对话。') },
+  dots: { site: 'chatgpt.com', prompt: guard('用浏览器打开 chatgpt.com，进入我的 dot，不是普通的 ChatGPT 或 Codex 对话。') },
   duet: { prompt: guard('用浏览器打开 claude.ai，进入和 Claude Duet 的对话，不是普通的 Claude 对话。') },
-  muse: { prompt: guard('用浏览器打开 muse.ai，进入收过 WhatsAgent 消息的对话，没有就用主对话。') },
+  muse: { site: 'muse.ai', prompt: guard('用浏览器打开 muse.ai，进入收过 WhatsAgent 消息的对话，没有就用主对话。') },
 }
 export type DesktopVendor = keyof typeof DESKTOP_APPS
 
@@ -71,6 +72,10 @@ export interface LocalWaker {
   working?: DesktopVendor
   /** 上次没叫到的原因 */
   errors: Partial<Record<DesktopVendor, string>>
+  /** 正在做的这一步，如「点「收消息」」 */
+  step?: string
+  /** 自带的浏览器里登录过哪些网站，没登录过的不在里面。expired：登录过，但现在要重新登录。旧版没有 */
+  sites?: Partial<Record<DesktopVendor, 'in' | 'expired'>>
 }
 
 /** 桌面端接口的版本。增删方法时加一，网页据此提示升级。4：会处理别人发来的消息，旧版收到了直接丢掉。5：守护 Agent */
@@ -101,6 +106,21 @@ export interface DesktopApi {
   removeWaker?(): Promise<void>
   /** 现在就去看一次。sent：发了提醒；busy：它在忙，没打扰。prompt：主人写的，不传用默认的。旧版什么都不返回 */
   testWaker?(input: { vendor: DesktopVendor; prompt?: string }): Promise<'sent' | 'busy' | void>
+  /** 自带的浏览器，嵌在窗口里显示。只能打开有 site 的那几个网站。旧版没有 */
+  browser?: {
+    /** 把它的网页放在窗口的这个位置，挪动和改大小也用它。网页盖在界面上面，上面有弹窗时要先 hide */
+    show(input: { vendor: DesktopVendor; at: { x: number; y: number; width: number; height: number } }): Promise<void>
+    /** 收回后台。正在做的事不受影响 */
+    hide(): Promise<void>
+    /** 没打开过是 null */
+    state(input: { vendor: DesktopVendor }): Promise<SiteState | null>
+    /** stop：叫停正在操作的守护 Agent */
+    act(input: { vendor: DesktopVendor; action: 'back' | 'reload' | 'stop' }): Promise<void>
+    /** 清掉它的登录信息。先在系统弹窗里问一句 */
+    signOut(input: { vendor: DesktopVendor }): Promise<void>
+    /** state 有变化时通知，返回取消订阅的函数 */
+    onChange(fn: () => void): () => void
+  }
   /** 窗口外观跟着网页里选的走。有这个方法的 Mac 版窗口带系统毛玻璃，网页的底色要半透明；旧版没有 */
   setTheme?(theme: Theme): Promise<void>
   /** 新版本的情况。0.8.0 和更早的版本没有这几个方法，不会自己更新 */
@@ -109,6 +129,20 @@ export interface DesktopApi {
   installUpdate?(): Promise<void>
   /** 新版本的情况有变化时通知，返回取消订阅的函数 */
   onUpdate?(fn: () => void): () => void
+}
+
+/** 自带的浏览器里一个网站的样子 */
+export interface SiteState {
+  /** 现在在哪个网站。登录时会跳去别的网站，要让主人看得到 */
+  host: string
+  canGoBack: boolean
+  loading: boolean
+  /** 网站没响应：正在重试，或试了几次都不行 */
+  trouble?: 'retrying' | 'down'
+  /** 守护 Agent 正在做的这一步 */
+  step?: string
+  /** 守护 Agent 上一次的结果 */
+  result?: { ok: boolean; text: string }
 }
 
 export interface DesktopUpdate {

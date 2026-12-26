@@ -1,4 +1,5 @@
 import type { DecisionOption, TaskStep } from '@agent-im/protocol'
+import type { Page } from './page.ts'
 
 /** 真正干活的本机命令行 Agent：Claude Code 和 Codex 各有一个实现，其他的走通用的 ACP */
 export interface Engine {
@@ -9,9 +10,9 @@ export interface Engine {
   chat?(turn: Pick<Turn, 'prompt' | 'instructions' | 'signal'>): Promise<string>
   /**
    * 只替主人操作一下界面：主人的配置、记忆、文件一概不带，每一步都先问 allow，返回字符串就是不允许的原因。
-   * browser：用 Chrome 插件操作网页，不给命令行；否则只给命令行
+   * where：shell 只给命令行；chrome 用 Chrome 插件操作网页；给了页面就只能操作那个页面
    */
-  operate?(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, browser: boolean, allow: (tool: string, input: Record<string, any>) => Promise<true | string>): Promise<Sent>
+  operate?(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, where: 'shell' | 'chrome' | Page, allow: (tool: string, input: Record<string, any>) => Promise<true | string>): Promise<Sent>
   /** 主人用它干过活的文件夹。只取路径，不读对话内容 */
   folders(): Promise<Folder[]>
 }
