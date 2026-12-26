@@ -15,6 +15,10 @@ export interface Page {
   type(ref: string, text: string): Promise<void>
   press(key: string): Promise<void>
   scroll(direction: 'up' | 'down'): Promise<void>
+  /** 页面上这个编号写着什么字 */
+  label(ref: string): string
+  /** 告诉正看着窗口的主人，现在在做哪一步 */
+  progress(step: string): void
 }
 
 const NAME = 'page'
@@ -35,6 +39,26 @@ export function pageActions(name: string, input: Record<string, any>, page: Page
       return REF.test(input.ref) && typeof input.text === 'string' && input.text ? [{ type: input.text }] : undefined
     case 'press':
       return SEND.test(input.key) ? ['send'] : KEYS.test(input.key) ? ['look'] : undefined
+  }
+}
+
+/** 给主人看的一句话 */
+export function pageStep(name: string, input: Record<string, any>, page: Page): string {
+  switch (name.replace(`mcp__${NAME}__`, '')) {
+    case 'open':
+      return '打开对话'
+    case 'click': {
+      const label = page.label(input.ref)
+      return label ? `点「${label}」` : '点一下'
+    }
+    case 'type':
+      return '写提醒'
+    case 'press':
+      return SEND.test(input.key) ? '发送' : '找对话'
+    case 'scroll':
+      return '翻看消息'
+    default:
+      return '看它在做什么'
   }
 }
 

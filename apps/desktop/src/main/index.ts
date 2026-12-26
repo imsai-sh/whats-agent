@@ -68,10 +68,11 @@ function start() {
   handle('setWaker', setWaker)
   handle('removeWaker', () => bridge.waker.remove())
   handle('testWaker', (input: { vendor?: unknown; prompt?: unknown } | undefined) => bridge.waker.test(input?.vendor, input?.prompt))
-  handle('openSite', (input: { vendor?: unknown } | undefined) => {
-    const vendor = input?.vendor
-    if (typeof vendor !== 'string' || !wokenByDesktop(vendor) || !DESKTOP_APPS[vendor].site) throw new Error('参数不正确')
-    sites.open(vendor)
+  handle('openSite', (input: { vendor?: unknown } | undefined) => sites.open(siteVendor(input?.vendor)))
+  handle('signOutSite', async (input: { vendor?: unknown } | undefined) => {
+    const vendor = siteVendor(input?.vendor)
+    const { label } = VENDORS[vendor]
+    if (await confirm(`退出 ${label} 的登录？`, `只清掉 WhatsAgent 里存的 ${DESKTOP_APPS[vendor].site} 登录信息，不影响你在别的浏览器里的登录。`, ['退出登录', '取消'])) await sites.signOut(vendor)
   })
   handle('setTheme', (theme: Theme) => {
     if (!THEMES.includes(theme)) throw new Error('参数不正确')
@@ -154,6 +155,11 @@ async function connect(input: { vendor?: unknown; id?: unknown; code?: unknown }
       `会给它装上 WhatsAgent 插件，${agent.vendor === 'openclaw' ? '把你登记为它的主人，' : ''}然后重启它的 Gateway。${agent.elsewhere ? `它现在接在 ${agent.elsewhere}，会改接到这里。` : ''}`,
     ))
   return ok ? bridge.connect({ server: server.origin, code, vendor: agent.vendor, id: agent.id }) : null
+}
+
+function siteVendor(vendor: unknown): DesktopVendor {
+  if (typeof vendor !== 'string' || !wokenByDesktop(vendor) || !DESKTOP_APPS[vendor].site) throw new Error('参数不正确')
+  return vendor
 }
 
 let allowedWaker: Waker | undefined

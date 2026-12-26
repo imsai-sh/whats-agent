@@ -72,8 +72,10 @@ export interface LocalWaker {
   working?: DesktopVendor
   /** 上次没叫到的原因 */
   errors: Partial<Record<DesktopVendor, string>>
-  /** 主人在自带的浏览器里打开过的。旧版没有 */
-  opened?: DesktopVendor[]
+  /** 正在做的这一步，如「点「收消息」」 */
+  step?: string
+  /** 自带的浏览器里登录过哪些网站，没登录过的不在里面。expired：登录过，但现在要重新登录。旧版没有 */
+  sites?: Partial<Record<DesktopVendor, 'in' | 'expired'>>
 }
 
 /** 桌面端接口的版本。增删方法时加一，网页据此提示升级。4：会处理别人发来的消息，旧版收到了直接丢掉。5：守护 Agent */
@@ -106,6 +108,8 @@ export interface DesktopApi {
   testWaker?(input: { vendor: DesktopVendor; prompt?: string }): Promise<'sent' | 'busy' | void>
   /** 在自带的浏览器里打开它的网页，给主人登录用。只能是有 site 的。旧版没有 */
   openSite?(input: { vendor: DesktopVendor }): Promise<void>
+  /** 清掉它在自带的浏览器里的登录信息。先在系统弹窗里问一句 */
+  signOutSite?(input: { vendor: DesktopVendor }): Promise<void>
   /** 窗口外观跟着网页里选的走。有这个方法的 Mac 版窗口带系统毛玻璃，网页的底色要半透明；旧版没有 */
   setTheme?(theme: Theme): Promise<void>
   /** 新版本的情况。0.8.0 和更早的版本没有这几个方法，不会自己更新 */

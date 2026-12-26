@@ -9,5 +9,5 @@ export default defineConfig({
     build: { rollupOptions: { input: 'src/main/index.ts' } },
   },
   // 沙箱里的预加载脚本只能是单个 CommonJS 文件
-  preload: { build: { rollupOptions: { input: 'src/preload/index.ts', output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
+  preload: { build: { rollupOptions: { input: ['src/preload/index.ts', 'src/preload/site.ts'], output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
 })

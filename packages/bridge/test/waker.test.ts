@@ -7,7 +7,7 @@ import type { Engine, Host, Turn } from '../src/engine.ts'
 import { orcaAction } from '../src/orca.ts'
 import { chromeActions, type Tab } from '../src/chrome.ts'
 import { borrow, type Screen } from '../src/screen.ts'
-import { pageActions, shorten, type Page } from '../src/page.ts'
+import { pageActions, pageStep, shorten, type Page } from '../src/page.ts'
 import { DesktopWaker, type Browser } from '../src/waker.ts'
 
 const signal = AbortSignal.timeout(20_000)
@@ -123,7 +123,7 @@ describe('Claude Code 用 Chrome 插件时能做的事', () => {
   ])('拒绝：%s %j', (name, input) => expect(act(name, input)).toBeUndefined())
 })
 
-const page = { site: 'muse.ai', allows: (url: string) => url.startsWith('https://muse.ai/') } as Page
+const page = { site: 'muse.ai', allows: (url: string) => url.startsWith('https://muse.ai/'), label: (ref: string) => (ref === 'e4' ? '收消息' : ''), progress() {} } as unknown as Page
 
 describe('Claude Code 用自带的浏览器时能做的事', () => {
   const act = (name: string, input = {}) => pageActions(`mcp__page__${name}`, input, page)
@@ -143,6 +143,11 @@ describe('Claude Code 用自带的浏览器时能做的事', () => {
     ['press', { key: 'Meta+w' }],
     ['eval', { script: 'alert(1)' }],
   ])('拒绝：%s %j', (name, input) => expect(act(name, input)).toBeUndefined())
+  it('给主人看的步骤', () => {
+    expect(pageStep('mcp__page__click', { ref: 'e4' }, page)).toBe('点「收消息」')
+    expect(pageStep('mcp__page__click', { ref: 'e5' }, page)).toBe('点一下')
+    expect(pageStep('mcp__page__press', { key: 'Enter' }, page)).toBe('发送')
+  })
   it('页面太长时留开头和结尾', () => {
     const s = shorten(`开头${'x'.repeat(50_000)}最新的消息`)
     expect(s.length).toBeLessThan(33_000)
@@ -223,7 +228,7 @@ describe('领任务、去叫、报告结果', () => {
     })
     expect(await start('codex')).toEqual({ id: 'w_1', error: '找不到对话' })
     expect(seen).toEqual([true, false, 'deny'])
-    expect(waker.state()).toEqual({ via: 'codex', errors: { doubao: '找不到对话' }, opened: [] })
+    expect(waker.state()).toEqual({ via: 'codex', errors: { doubao: '找不到对话' } })
     waker.stop()
   })
 
@@ -275,7 +280,7 @@ describe('领任务、去叫、报告结果', () => {
 
   it('登录过自带浏览器的在那里操作，没登录过的照旧用插件；同一句不发两遍', async () => {
     const seen: unknown[] = []
-    const browser: Browser = { opened: () => ['muse'], use: (vendor, _signal, work) => (seen.push(vendor), work(page)) }
+    const browser: Browser = { sites: () => ({ muse: 'in' }), use: (vendor, signal, work) => (seen.push(vendor), work(page, signal)) }
     const { waker, start } = setup(async () => '不该走到这里', {
       vendor: 'muse',
       browser,
@@ -287,7 +292,7 @@ describe('领任务、去叫、报告结果', () => {
     })
     expect(await start('claude')).toEqual({ id: 'w_1' })
     expect(seen).toEqual(['muse', page, true, true, '这句已经发过了，不要重发', '只能在 muse.ai 里看、点和输入文字'])
-    expect(waker.state()?.opened).toEqual(['muse'])
+    expect(waker.state()).toEqual({ via: 'claude', errors: {}, sites: { muse: 'in' } })
     seen.length = 0
     await waker.test('dots')
     expect(seen).toEqual(['chrome'])

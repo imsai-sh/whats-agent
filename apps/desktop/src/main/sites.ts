@@ -3,11 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { app, BrowserWindow, nativeImage, session, type Session, type WebContents } from 'electron'
-import type { Browser, Page } from '@agent-im/bridge'
-import { DESKTOP_APPS, VENDORS, type DesktopVendor } from '@agent-im/protocol'
+import { app, BrowserWindow, ipcMain, nativeImage, session, WebContentsView, type Session, type WebContents } from 'electron'
+import type { Browser, Page, Sent } from '@agent-im/bridge'
+import { DESKTOP_APPS, VENDORS, WAKERS, wokenByDesktop, type DesktopVendor, type LocalWaker } from '@agent-im/protocol'
 import { serveCdp } from './cdp.ts'
 import { contextMenu } from './menu.ts'
+import { BAR_HEIGHT, barPage, ICONS, type Bar } from './site-bar.ts'
 
 /**
  * 自带的浏览器：每个 Bot 的网站一个窗口，登录信息各存各的，和主窗口、和主人平时用的浏览器都不相通。
@@ -16,11 +17,17 @@ import { contextMenu } from './menu.ts'
  */
 
 interface Site {
+  vendor: DesktopVendor
+  /** 外面的窗口，自己只画顶栏，见 site-bar.ts */
   win: BrowserWindow
+  web: WebContents
   /** 主人自己打开的，或守护 Agent 打开后他点进来看了：用完不关 */
   mine: boolean
-  /** 守护 Agent 正在操作，不能离开这个网站 */
-  working: boolean
+  /** 守护 Agent 正在做的这一步。有的时候不能离开这个网站 */
+  step?: string
+  /** 刚做完的结果 */
+  result?: { ok: boolean; text: string }
+  stop?: AbortController
 }
 
 /** 只有 Mac 版带着 agent-browser，守护 Agent 目前也只在 Mac 上有 */
@@ -36,8 +43,8 @@ function within(url: string, site: string) {
 }
 
 export class Sites implements Browser {
-  private sites = new Map<DesktopVendor, Site>()
-  private known: DesktopVendor[]
+  private windows = new Map<DesktopVendor, Site>()
+  private known: NonNullable<LocalWaker['sites']> = {}
   private kept = new Set<DesktopVendor>()
   private file = join(app.getPath('userData'), 'sites.json')
   private onChange: () => void
@@ -45,81 +52,197 @@ export class Sites implements Browser {
   constructor(onChange: () => void) {
     this.onChange = onChange
     try {
-      this.known = (JSON.parse(readFileSync(this.file, 'utf8')) as DesktopVendor[]).filter((v) => DESKTOP_APPS[v]?.site)
-    } catch {
-      this.known = []
-    }
+      for (const [v, state] of Object.entries(JSON.parse(readFileSync(this.file, 'utf8')) as object))
+        if (wokenByDesktop(v) && siteOf(v) && (state === 'in' || state === 'expired')) this.known[v] = state
+    } catch {}
+    ipcMain.on('site:do', (e, action: unknown) => {
+      const s = [...this.windows.values()].find((s) => s.win.webContents === e.sender)
+      if (!s) return
+      if (action === 'ready') this.draw(s)
+      if (action === 'back') s.web.navigationHistory.goBack()
+      if (action === 'reload') s.web.reload()
+      if (action === 'stop') s.stop?.abort(new Error('你叫停了'))
+      if (action === 'close') s.win.close()
+    })
   }
 
-  opened() {
-    return [...this.known]
+  sites() {
+    return { ...this.known }
   }
 
   /** 主人点了「登录」或「打开网页」 */
   open(vendor: DesktopVendor) {
-    const s = this.sites.get(vendor) ?? this.create(vendor)
+    const s = this.windows.get(vendor) ?? this.create(vendor)
     s.mine = true
     if (s.win.isMinimized()) s.win.restore()
     s.win.show()
-    if (this.known.includes(vendor)) return
-    this.known.push(vendor)
-    writeFileSync(this.file, JSON.stringify(this.known))
-    this.onChange()
+    s.web.focus()
   }
 
-  async use<T>(vendor: DesktopVendor, signal: AbortSignal, work: (page: Page) => Promise<T>): Promise<T> {
+  async signOut(vendor: DesktopVendor) {
+    this.windows.get(vendor)?.win.close()
+    await partitionOf(vendor).clearStorageData()
+    this.remember(vendor, undefined)
+  }
+
+  async use(vendor: DesktopVendor, signal: AbortSignal, work: (page: Page, signal: AbortSignal) => Promise<Sent>): Promise<Sent> {
     const site = siteOf(vendor)!
-    const s = this.sites.get(vendor) ?? this.create(vendor)
-    const web = s.win.webContents
+    const s = this.windows.get(vendor) ?? this.create(vendor)
+    const { web } = s
+    s.stop = new AbortController()
+    const both = AbortSignal.any([signal, s.stop.signal])
     let cdp: Awaited<ReturnType<typeof serveCdp>> | undefined
+    this.show(s, '打开网页')
     if (!s.win.isVisible()) s.win.showInactive()
     try {
       // 有的网站加载很慢，有的一直在加载，所以看有没有出来文字
-      for (let i = 0; i < 50 && !web.isDestroyed() && !(await hasText(web)); i++) await sleep(500, undefined, { signal })
-      signal.throwIfAborted()
+      for (let i = 0; i < 50 && !web.isDestroyed() && !(await hasText(web)); i++) await sleep(500, undefined, { signal: both }).catch(() => both.throwIfAborted())
       if (web.isDestroyed()) throw new Error(CLOSED)
-      if (!within(web.getURL(), site)) throw new Error(/^https:/.test(web.getURL()) ? '要重新登录' : '网页打不开')
-      s.working = true
+      if (!within(web.getURL(), site)) {
+        const left = /^https:/.test(web.getURL())
+        if (left) this.remember(vendor, 'expired')
+        throw new Error(left ? '要重新登录' : '网页打不开')
+      }
       cdp = await serveCdp(web)
-      return await work(new Remote(web, site, cdp.url, signal))
+      const sent = await work(new Remote(web, site, cdp.url, both, (step) => this.show(s, step)), both)
+      if (sent.sent || sent.busy) this.remember(vendor, 'in')
+      s.result = sent.sent ? { ok: true, text: '已经提醒它回来收消息' } : sent.busy ? { ok: true, text: '它在忙，没有打扰' } : { ok: false, text: sent.reason || '没有发出去' }
+      return sent
+    } catch (e) {
+      s.result = { ok: false, text: both.aborted ? ((both.reason as Error).message === '你叫停了' ? '已经停下' : '用了太久，已经停下') : (e as Error).message }
+      throw e
     } finally {
-      s.working = false
+      delete s.stop
+      this.show(s, undefined)
       if (cdp) {
         await agentBrowser(cdp.url, ['close']).catch(() => {})
         cdp.close()
       }
-      // 停一下，让人看清它做了什么
-      if (!s.mine) setTimeout(() => !s.mine && !s.working && !s.win.isDestroyed() && s.win.close(), 3000)
+      // 停一下，让人看清结果
+      setTimeout(() => {
+        if (s.step !== undefined || s.win.isDestroyed()) return
+        if (!s.mine) return s.win.close()
+        delete s.result
+        this.draw(s)
+      }, 5000)
     }
+  }
+
+  private show(s: Site, step: string | undefined) {
+    if (step === undefined) delete s.step
+    else {
+      s.step = step
+      delete s.result
+    }
+    this.draw(s)
+  }
+
+  /** 更新顶栏 */
+  private draw({ vendor, win, web, step, result }: Site) {
+    if (win.isDestroyed() || web.isDestroyed()) return
+    const url = URL.canParse(web.getURL()) ? new URL(web.getURL()) : undefined
+    const label = VENDORS[vendor].label
+    const bar: Bar = {
+      name: label,
+      icon: ICONS[vendor] ?? '',
+      host: url?.host || siteOf(vendor)!,
+      canGoBack: web.navigationHistory.canGoBack(),
+      ...(step !== undefined
+        ? { status: 'working', text: step }
+        : result
+          ? { status: result.ok ? 'done' : 'failed', text: result.text }
+          : this.known[vendor] === 'in'
+            ? { status: 'in', text: '已登录' }
+            : { status: 'out', text: this.known[vendor] ? '登录过期了，重新登录一次' : `登录一次，之后 ${WAKERS.claude} 会在这里提醒它` }),
+    }
+    win.setTitle(`${label} · ${bar.host}`)
+    win.webContents.send('site:bar', bar)
+  }
+
+  private remember(vendor: DesktopVendor, state: 'in' | 'expired' | undefined) {
+    if (this.known[vendor] === state) return
+    if (state) this.known[vendor] = state
+    else delete this.known[vendor]
+    writeFileSync(this.file, JSON.stringify(this.known))
+    const s = this.windows.get(vendor)
+    if (s) this.draw(s)
+    this.onChange()
   }
 
   private create(vendor: DesktopVendor): Site {
     const site = siteOf(vendor)!
-    const partition = session.fromPartition(`persist:site-${vendor}`)
-    // 麦克风、定位、通知这些一概不给
-    partition.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
-    if (!this.kept.has(vendor)) keepLogin(partition)
-    this.kept.add(vendor)
-    // 只去掉自己的名字，其他照实说：假装成别的浏览器，Google 反而不让登录
-    partition.setUserAgent(partition.getUserAgent().replace(/ (?:WhatsAgent|@agent-im\/desktop)\/\S+/, ''))
+    const partition = partitionOf(vendor)
+    if (!this.kept.has(vendor)) {
+      this.kept.add(vendor)
+      // 麦克风、定位、通知这些一概不给
+      partition.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
+      // 只去掉自己的名字，其他照实说：假装成别的浏览器，Google 反而不让登录
+      partition.setUserAgent(partition.getUserAgent().replace(/ (?:WhatsAgent|@agent-im\/desktop)\/\S+/, ''))
+      keepLogin(partition)
+    }
     const win = new BrowserWindow({
       name: `site-${vendor}`,
       windowStatePersistence: true,
-      width: 1100,
+      width: 1080,
       height: 760,
+      minWidth: 640,
+      minHeight: 420,
       show: false,
-      webPreferences: { session: partition, contextIsolation: true, sandbox: true, backgroundThrottling: false },
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 18, y: (BAR_HEIGHT - 14) / 2 },
+      vibrancy: 'sidebar',
+      webPreferences: { preload: join(import.meta.dirname, '../preload/site.cjs'), contextIsolation: true, sandbox: true },
     })
-    const s: Site = { win, mine: false, working: false }
-    this.sites.set(vendor, s)
+    const view = new WebContentsView({ webPreferences: { session: partition, contextIsolation: true, sandbox: true, backgroundThrottling: false } })
+    const web = view.webContents
+    win.contentView.addChildView(view)
+    const fit = () => {
+      const { width, height } = win.getContentBounds()
+      view.setBounds({ x: 0, y: BAR_HEIGHT, width, height: height - BAR_HEIGHT })
+    }
+    fit()
+    win.on('resize', fit)
+
+    const s: Site = { vendor, win, web, mine: false }
+    this.windows.set(vendor, s)
     win.on('focus', () => (s.mine = true))
-    win.on('closed', () => this.sites.delete(vendor))
-    // 登录时会跳去别的网站，标题里一直写着现在在哪，输密码前看得到
-    guard(win, () => (s.working ? site : undefined), VENDORS[vendor].label)
-    void win.loadURL(`https://${site}/`).catch(() => {})
+    const timer = setInterval(() => void this.watchLogin(s), 1500)
+    win.on('closed', () => {
+      clearInterval(timer)
+      this.windows.delete(vendor)
+      s.stop?.abort(new Error(CLOSED))
+      if (!web.isDestroyed()) web.close()
+    })
+    // 登录时会跳去别的网站，顶栏一直写着现在在哪，输密码前看得到
+    const redraw = () => this.draw(s)
+    web.on('did-navigate', redraw)
+    web.on('did-navigate-in-page', redraw)
+    guard(web, () => (s.step === undefined ? undefined : site))
+    void win.loadURL(barPage())
+    void web.loadURL(`https://${site}/`).catch(() => {})
     return s
   }
+
+  /** 页面上还摆着「登录」按钮就是没登录。连着两次看不到才算登录好了：刚打开时按钮可能还没出来 */
+  private async watchLogin(s: Site) {
+    if (s.web.isDestroyed() || s.web.isLoadingMainFrame() || !within(s.web.getURL(), siteOf(s.vendor)!) || !(await hasText(s.web))) return void this.clear.delete(s)
+    const out = await s.web.executeJavaScriptInIsolatedWorld(999, [{ code: LOGIN_SHOWN }]).catch(() => undefined)
+    if (out === undefined) return
+    if (out) {
+      this.clear.delete(s)
+      if (this.known[s.vendor]) this.remember(s.vendor, 'expired')
+    } else if (this.clear.has(s)) this.remember(s.vendor, 'in')
+    else this.clear.add(s)
+  }
+  private clear = new WeakSet<Site>()
 }
+
+const LOGIN_SHOWN = `(() => {
+  const words = /^(登录|登入|注册|免费注册|登录或注册|log ?in|sign ?in|sign ?up|sign up for free|continue with (google|apple|email))$/i
+  return [...document.querySelectorAll('button, a, [role=button]')].some((e) => words.test((e.innerText || e.getAttribute('aria-label') || '').trim()) && e.checkVisibility() && e.getBoundingClientRect().width > 0)
+})()`
+
+const partitionOf = (vendor: DesktopVendor) => session.fromPartition(`persist:site-${vendor}`)
 
 const CLOSED = '窗口被关掉了'
 
@@ -127,9 +250,8 @@ const CLOSED = '窗口被关掉了'
 function keepLogin(store: Session) {
   const { cookies } = store
   let timer: NodeJS.Timeout | undefined
-  const save = async () => {
-    const expirationDate = Date.now() / 1000 + KEEP_DAYS * 86400
-    for (const { name, value, domain, hostOnly, path = '/', secure, httpOnly, sameSite } of await cookies.get({ session: true })) {
+  const save = async (filter: Electron.CookiesGetFilter) => {
+    for (const { name, value, domain, hostOnly, path = '/', secure, httpOnly, sameSite, expirationDate = Date.now() / 1000 + KEEP_DAYS * 86400 } of await cookies.get(filter)) {
       const url = `http${secure ? 's' : ''}://${domain!.replace(/^\./, '')}${path}`
       await cookies.set({ url, name, value, path, secure, httpOnly, sameSite, expirationDate, ...(hostOnly ? {} : { domain }) }).catch(() => {})
     }
@@ -138,23 +260,18 @@ function keepLogin(store: Session) {
   }
   cookies.on('changed', () => {
     clearTimeout(timer)
-    timer = setTimeout(() => void save().catch(() => {}), 500)
+    timer = setTimeout(() => void save({ session: true }).catch(() => {}), 500)
   })
+  // 打开加密之前存下的还是明文，重存一遍就加密了
+  void save({}).catch(() => {})
 }
 const KEEP_DAYS = 90
 
 const hasText = (web: WebContents): Promise<boolean> => web.executeJavaScript('!!document.body?.innerText.trim()').catch(() => false)
 
 /** 守护 Agent 操作时不能离开这个网站，也不能开新窗口；主人自己用时不限制，用 Google 登录要跳出去 */
-function guard(win: BrowserWindow, locked: () => string | undefined, label: string) {
-  const web = win.webContents
+function guard(web: WebContents, locked: () => string | undefined) {
   contextMenu(web)
-  const title = () => win.setTitle(`${label} · ${URL.canParse(web.getURL()) ? new URL(web.getURL()).host : ''}`)
-  web.on('page-title-updated', (e) => {
-    e.preventDefault()
-    title()
-  })
-  web.on('did-navigate', title)
   const stay = (e: Electron.Event<{ url: string; isMainFrame: boolean }>) => {
     const site = locked()
     if (e.isMainFrame && (site ? !within(e.url, site) : !/^https?:/.test(e.url))) e.preventDefault()
@@ -162,7 +279,16 @@ function guard(win: BrowserWindow, locked: () => string | undefined, label: stri
   web.on('will-navigate', stay)
   web.on('will-redirect', stay)
   web.setWindowOpenHandler(({ url }) => ({ action: !locked() && /^(https:|about:blank)/.test(url) ? 'allow' : 'deny' }))
-  web.on('did-create-window', (child) => guard(child, locked, label))
+  web.on('did-create-window', (child) => {
+    // 弹出来的登录窗口没有顶栏，网址写在标题里
+    const title = () => child.setTitle(URL.canParse(child.webContents.getURL()) ? new URL(child.webContents.getURL()).host : '')
+    child.webContents.on('page-title-updated', (e) => {
+      e.preventDefault()
+      title()
+    })
+    child.webContents.on('did-navigate', title)
+    guard(child.webContents, locked)
+  })
 }
 
 /** 把页面上的操作交给 agent-browser */
@@ -171,12 +297,16 @@ class Remote implements Page {
   private web: WebContents
   private cdp: string
   private signal: AbortSignal
+  /** 最近一次看到的页面 */
+  private seen = ''
+  readonly progress: (step: string) => void
 
-  constructor(web: WebContents, site: string, cdp: string, signal: AbortSignal) {
+  constructor(web: WebContents, site: string, cdp: string, signal: AbortSignal, progress: (step: string) => void) {
     this.web = web
     this.site = site
     this.cdp = cdp
     this.signal = signal
+    this.progress = progress
   }
 
   allows(url: string) {
@@ -188,8 +318,13 @@ class Remote implements Page {
     // 网站自己接着跳转时会报「被打断」，打没打开看之后的页面
     await this.web.loadURL(url).catch(() => {})
   }
-  look() {
-    return this.run('snapshot', '-c')
+  async look() {
+    return (this.seen = await this.run('snapshot', '-c'))
+  }
+  label(ref: string) {
+    const line = this.seen.split('\n').find((l) => l.includes(`ref=${ref}]`) || l.includes(`ref=${ref},`)) ?? ''
+    const name = /"((?:[^"\\]|\\.)*)"/.exec(line)?.[1]?.trim() ?? ''
+    return name.length > 14 ? `${name.slice(0, 14)}…` : name
   }
   async screenshot() {
     this.check()
@@ -204,6 +339,9 @@ class Remote implements Page {
     await this.run('click', `@${ref}`)
     // 整段放进去：逐字输入的话，换行会变成发送
     await this.run('keyboard', 'inserttext', text)
+    // 没点中输入框时它也不报错，所以看一眼写进去没有，免得以为发过了
+    const start = text.trim().split('\n')[0]!.slice(0, 12)
+    if (!(await this.look()).includes(start)) throw new Error('没有写进输入框，再看一眼页面')
   }
   async press(key: string) {
     await this.run('press', key.replace(/^(?:cmdorctrl|cmd|command)\+/i, 'Meta+').replace(/^(?:return|enter)$/i, 'Enter'))

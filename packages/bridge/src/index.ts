@@ -18,6 +18,7 @@ import { workbuddy } from './workbuddy/index.ts'
 
 export { Store, type Bot, type Vault } from './store.ts'
 export type { Fetch } from './im.ts'
+export type { Sent } from './engine.ts'
 export type { Page } from './page.ts'
 export type { Browser } from './waker.ts'
 

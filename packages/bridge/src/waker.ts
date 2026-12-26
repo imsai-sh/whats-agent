@@ -5,7 +5,7 @@ import { chromeActions, type Tab } from './chrome.ts'
 import type { Engine, Host, Sent } from './engine.ts'
 import { sleep, type Fetch } from './im.ts'
 import { findOrca, orcaAction, type Action } from './orca.ts'
-import { pageActions, type Page } from './page.ts'
+import { pageActions, pageStep, type Page } from './page.ts'
 import { borrow, screen, type Screen } from './screen.ts'
 import type { Vault } from './store.ts'
 
@@ -29,15 +29,16 @@ interface Saved {
 interface Running {
   stop: AbortController
   working?: DesktopVendor
+  step?: string
   errors: LocalWaker['errors']
 }
 
 /** 桌面版自带的浏览器 */
 export interface Browser {
-  /** 主人在里面打开过的，可能登录过 */
-  opened(): DesktopVendor[]
-  /** 打开窗口让 Agent 操作，用完收起来 */
-  use<T>(vendor: DesktopVendor, signal: AbortSignal, work: (page: Page) => Promise<T>): Promise<T>
+  /** 主人在里面登录过哪些 */
+  sites(): NonNullable<LocalWaker['sites']>
+  /** 打开窗口让 Agent 操作，用完收起来。主人能在窗口上叫停，所以给的是另一个 signal */
+  use(vendor: DesktopVendor, signal: AbortSignal, work: (page: Page, signal: AbortSignal) => Promise<Sent>): Promise<Sent>
 }
 
 export interface WakerOptions {
@@ -83,8 +84,9 @@ export class DesktopWaker {
 
   state(): LocalWaker | null {
     if (!this.saved) return null
-    const { working, errors = {} } = this.running ?? {}
-    return { via: this.saved.via, ...(working ? { working } : {}), errors: { ...errors }, opened: this.opts.browser?.opened() ?? [] }
+    const { working, step, errors = {} } = this.running ?? {}
+    const { browser } = this.opts
+    return { via: this.saved.via, ...(working ? { working, ...(step ? { step } : {}) } : {}), errors: { ...errors }, ...(browser ? { sites: browser.sites() } : {}) }
   }
 
   /** 主人已经启用的 Agent 里，哪些能去叫 */
@@ -166,13 +168,14 @@ export class DesktopWaker {
       try {
         // 它已经自己回来了
         if (!(await go())) return 'busy' as const
-        return await this.send(w, vendor, custom || DESKTOP_APPS[vendor].prompt, go, signal)
+        return await this.send(w, r, vendor, custom || DESKTOP_APPS[vendor].prompt, go, signal)
       } catch (e) {
         const error = signal.aborted && !r.stop.signal.aborted ? new Error('用了太久，已经停下') : (e as Error)
         r.errors[vendor] = error.message
         throw error
       } finally {
         delete r.working
+        delete r.step
         this.opts.onChange()
       }
     })
@@ -180,7 +183,7 @@ export class DesktopWaker {
     return work
   }
 
-  private async send({ via }: Saved, vendor: DesktopVendor, prompt: string, go: () => Promise<boolean>, signal: AbortSignal): Promise<'sent' | 'busy'> {
+  private async send({ via }: Saved, r: Running, vendor: DesktopVendor, prompt: string, go: () => Promise<boolean>, signal: AbortSignal): Promise<'sent' | 'busy'> {
     if (!this.opts.enabled().includes(via)) throw new Error(`${WAKERS[via]} 已经停用，请换一个`)
     const { bundle: app } = DESKTOP_APPS[vendor]
     if (!canCall(via, vendor)) throw new Error(`${WAKERS[via]} 不能操作 ${VENDORS[vendor].label}，请换一个`)
@@ -191,9 +194,16 @@ export class DesktopWaker {
     const once = guard(go)
     const work = async (): Promise<Sent> => {
       const { operate } = engine
-      if (operate && this.opts.browser?.opened().includes(vendor))
-        return this.opts.browser.use(vendor, signal, (page) =>
-          operate({ prompt, cwd, signal }, page, async (tool, input) => once(pageActions(tool, input, page), `只能在 ${page.site} 里看、点和输入文字`)))
+      if (operate && this.opts.browser?.sites()[vendor])
+        return this.opts.browser.use(vendor, signal, (page, signal) =>
+          operate({ prompt, cwd, signal }, page, async (tool, input) => {
+            const ok = await once(pageActions(tool, input, page), `只能在 ${page.site} 里看、点和输入文字`)
+            if (ok !== true) return ok
+            r.step = pageStep(tool, input, page)
+            page.progress(r.step)
+            this.opts.onChange()
+            return true
+          }))
       if (!app && engine.operate) {
         const tab: Tab = {}
         return engine.operate({ prompt, cwd, signal }, 'chrome', async (tool, input) => once(chromeActions(tool, input, tab), `只能在${tab.origin ? ` ${tab.origin} ` : '网页'}上看、点和输入文字`))
