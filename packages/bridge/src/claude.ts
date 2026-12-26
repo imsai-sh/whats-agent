@@ -5,6 +5,7 @@ import { listSessions, query, type CanUseTool, type HookCallback, type SDKUserMe
 import { isOwnCopy, isReadOnly } from './commands.ts'
 import { askChoice, DENIED, failure, firstLine, type Engine, type Host, type Sent, type Turn } from './engine.ts'
 import { childEnv, locate } from './exec.ts'
+import { pageTools, type Page } from './page.ts'
 import { inside, shown } from './paths.ts'
 
 type Input = Record<string, any>
@@ -158,7 +159,7 @@ const SENT = {
   required: ['sent', 'busy', 'reason'],
 }
 
-async function operate(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, browser: boolean, allow: (tool: string, input: Input) => Promise<true | string>): Promise<Sent> {
+async function operate(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, where: 'shell' | 'chrome' | Page, allow: (tool: string, input: Input) => Promise<true | string>): Promise<Sent> {
   const abort = new AbortController()
   const stop = () => abort.abort()
   turn.signal.addEventListener('abort', stop, { once: true })
@@ -170,9 +171,10 @@ async function operate(turn: Pick<Turn, 'prompt' | 'cwd' | 'signal'>, browser: b
         ...(await alone(own)),
         cwd: turn.cwd,
         abortController: abort,
-        // 网页的操作工具是按需加载的，要靠 ToolSearch 找出来
-        tools: browser ? ['ToolSearch'] : ['Bash'],
-        ...(browser ? { extraArgs: { chrome: null } } : {}),
+        // Chrome 插件的工具是按需加载的，要靠 ToolSearch 找出来
+        tools: where === 'shell' ? ['Bash'] : where === 'chrome' ? ['ToolSearch'] : [],
+        ...(where === 'chrome' ? { extraArgs: { chrome: null } } : {}),
+        ...(typeof where === 'object' ? { mcpServers: pageTools(where) } : {}),
         // 提示词是主人写的，怎么回答都有可能，所以结果单独要
         outputFormat: { type: 'json_schema', schema: SENT },
         canUseTool: async () => ({ behavior: 'deny', message: '这里不能用这个工具' }),

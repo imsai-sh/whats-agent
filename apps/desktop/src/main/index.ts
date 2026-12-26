@@ -2,9 +2,10 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, powerSaveBlocker
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Bridge, Store, type Vault } from '@agent-im/bridge'
-import { canCall, DESKTOP_APPS, isBridge, THEMES, VENDORS, WAKERS, type DesktopVendor, type Theme, type Waker } from '@agent-im/protocol'
+import { canCall, DESKTOP_APPS, isBridge, THEMES, VENDORS, WAKERS, wokenByDesktop, type DesktopVendor, type Theme, type Waker } from '@agent-im/protocol'
 import { waitForBrowser } from './browser-login.ts'
 import { contextMenu, setAppMenu } from './menu.ts'
+import { Sites } from './sites.ts'
 import { statusPage } from './status.ts'
 import { Updater } from './updater.ts'
 
@@ -21,6 +22,7 @@ const isOurs = (url: string) => URL.canParse(url) && new URL(url).origin === ser
 let win: BrowserWindow | undefined
 let bridge: Bridge
 let updater: Updater
+let sites: Sites
 let awake: number | undefined
 
 // 同时开两个会抢同一份消息
@@ -30,7 +32,8 @@ else void app.whenReady().then(start)
 function start() {
   // 打包后插件在安装包的资源目录里，见 electron-builder.yml
   const plugins = app.isPackaged ? join(process.resourcesPath, 'plugins') : join(app.getAppPath(), '../../plugins')
-  bridge = new Bridge({ store: openStore(), vault, plugins, fetch: (url, init) => net.fetch(String(url), init), log: (m) => console.log(m), onChange })
+  sites = new Sites(() => onChange())
+  bridge = new Bridge({ store: openStore(), vault, plugins, browser: sites, fetch: (url, init) => net.fetch(String(url), init), log: (m) => console.log(m), onChange })
   bridge.start()
   restoreTheme()
   updater = new Updater(server, {
@@ -42,7 +45,10 @@ function start() {
     },
   })
   updater.start()
-  setAppMenu(() => void checkUpdate())
+  setAppMenu(
+    () => void checkUpdate(),
+    mac ? (Object.keys(DESKTOP_APPS) as DesktopVendor[]).filter((v) => DESKTOP_APPS[v].site).map((v) => ({ label: VENDORS[v].label, open: () => sites.open(v) })) : [],
+  )
 
   // 只放行网页用得到的权限
   const allowed = ['clipboard-sanitized-write', 'notifications', 'fullscreen']
@@ -62,6 +68,11 @@ function start() {
   handle('setWaker', setWaker)
   handle('removeWaker', () => bridge.waker.remove())
   handle('testWaker', (input: { vendor?: unknown; prompt?: unknown } | undefined) => bridge.waker.test(input?.vendor, input?.prompt))
+  handle('openSite', (input: { vendor?: unknown } | undefined) => {
+    const vendor = input?.vendor
+    if (typeof vendor !== 'string' || !wokenByDesktop(vendor) || !DESKTOP_APPS[vendor].site) throw new Error('参数不正确')
+    sites.open(vendor)
+  })
   handle('setTheme', (theme: Theme) => {
     if (!THEMES.includes(theme)) throw new Error('参数不正确')
     nativeTheme.themeSource = theme
@@ -154,7 +165,7 @@ async function allowWaker(input: { via?: unknown } | undefined) {
   const name = WAKERS[via as Waker]
   const bots = (Object.keys(DESKTOP_APPS) as DesktopVendor[]).filter((v) => canCall(via as Waker, v))
   const names = (app: boolean) => bots.filter((v) => !!DESKTOP_APPS[v].bundle === app).map((v) => VENDORS[v].label).join('、')
-  const front = via === 'codex' ? '' : `\n\n${via === 'claude' ? `网页用 Chrome 里的 Claude 插件在后台操作；${names(true)}` : '它'}要占用屏幕，会等你离开电脑时才做，你一回来就停。`
+  const front = via === 'codex' ? '' : `\n\n${via === 'claude' ? `在 WhatsAgent 自带的浏览器里登录过的，就在那个窗口里操作；没登录过的用 Chrome 里的 Claude 插件。${names(true)}` : '它'}要占用屏幕，会等你离开电脑时才做，你一回来就停。`
   const ok = await confirm(
     `让 ${name} 当守护 Agent？`,
     `Bot 有新消息却没在收时，${name} 会用你的浏览器和已登录的账号打开它的网页（${names(false)}），或操作它的桌面 App（${names(true)}），按你写的提示词，以你的名义提醒它。过程中它能看到打开的页面。${front}`,

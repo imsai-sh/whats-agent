@@ -111,6 +111,9 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
   const active = !!via && !blocked && !!bot.fallback
   const calling = local?.working === vendor
   const failed = error || local?.errors[vendor]
+  // 自带的浏览器目前只有 Claude Code 会用。没登录过的，它改用 Chrome 里的插件
+  const site = active && local?.via === 'claude' && desktop?.openSite ? DESKTOP_APPS[vendor].site : undefined
+  const opened = !!local?.opened?.includes(vendor)
   const saved = bot.wakePrompt ?? DESKTOP_APPS[vendor].prompt
   const [draft, setDraft] = useState<string>()
   const [open, setOpen] = useState(false)
@@ -135,6 +138,7 @@ function BotRow({ client, bot, via, local }: { client: ChatClient; bot: AgentInf
             ? <span className="row-sub block failed" role="alert">没成功：{failed}</span>
             : <span className="row-sub block">{blocked ? `${WAKERS[via]} 守护不了它，换一个试试` : !active ? '未打开' : calling ? '正在看…' : result ? (result === 'busy' ? '它在忙，没打扰' : '已经提醒它') : own === 'Webhook' ? '先用 Webhook，没来再去看' : own ? '停了就提醒，不行再发邮件' : '停了就提醒'}</span>}
         </div>
+        {site && <button className="link" title={opened ? `打开 ${site}` : `在 WhatsAgent 里登录 ${site}，之后就在这里提醒它`} disabled={busy} onClick={() => void run(() => desktop!.openSite!({ vendor }))}>{opened ? '网页' : '登录'}</button>}
         {active && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>提示词</button>}
         {active && local && <button className="link" disabled={busy || !!local.working} onClick={test}>试一次</button>}
         <input type="checkbox" role="switch" className="switch" aria-label={`守护 ${bot.name}`} checked={active} disabled={busy || !via || blocked}

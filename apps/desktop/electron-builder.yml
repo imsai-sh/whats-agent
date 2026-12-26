@@ -9,6 +9,7 @@ directories:
 files:
   - out/**
   - package.json
+  - '!node_modules/**'
 # OpenClaw、Hermes 的插件，接入时从这里装
 extraResources:
   - from: ../../plugins
@@ -20,6 +21,10 @@ publish: null
 electronLanguages: [zh_CN, zh_TW, en, en_GB]
 
 mac:
+  # 守护 Agent 用它操作自带的浏览器
+  extraResources:
+    - from: node_modules/@agent-browser/cli-darwin-arm64/bin/agent-browser
+      to: agent-browser
   # 和 iPhone App 共用一份，浅色、深色外观下都是黑底白线。Windows 和 Linux 用 build/icon.png，改了图标后运行 pnpm icon 重新导出
   icon: ../../assets/AppIcon.icon
   # 只做 Apple 芯片。Intel 版到 0.10.0 为止

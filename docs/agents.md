@@ -81,7 +81,7 @@ Webhook 要求认证时，点 Bot 头像，核对域名后填写认证密钥。
 说明：
 
 - **Muse、Dots、Duet** 用浏览器打开网页版，**豆包**操作桌面 App。都要先登录好，并装好 WhatsAgent 连接器。
-- **Claude Code** 用 Chrome 里的 Claude 插件在后台操作网页，要先装好插件并用 Claude 订阅登录；守护豆包时要装 Orca。插件不允许打开 Duet 的网页，所以守护不了 Duet。
+- **Claude Code** 在 WhatsAgent 自带的浏览器里操作 Muse 和 Dots：点「登录」（或菜单「窗口」→「Muse 网页」「Dots 网页」）登录一次，之后来了消息会弹出那个窗口提醒它，不抢你正在打字的焦点。登录信息只存在这台电脑上，各网站分开。没登录过的，用 Chrome 里的 Claude 插件在后台操作，要先装好插件并用 Claude 订阅登录；守护豆包时要装 Orca。插件不允许打开 Duet 的网页，所以守护不了 Duet。
 - **Codex** 在后台操作，但操作不了 ChatGPT，所以守护不了 Dots。
 - **DeepSeek Harness、WorkBuddy** 要先装好 Orca，给它辅助功能和录屏权限。
 - 用 Orca 时会占用屏幕，所以等你离开才做，不能锁屏。

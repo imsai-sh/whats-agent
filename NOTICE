@@ -3,3 +3,5 @@ Copyright 2026 WhatsAgent Contributors
 
 packages/bridge/src/workbuddy 里的部分代码改写自 Agents Anywhere
 （https://github.com/anywhere-labs/Agents-Anywhere，Apache-2.0），说明见该目录的 NOTICE。
+
+Mac 桌面版带有 agent-browser（https://github.com/vercel-labs/agent-browser，Apache-2.0），原样分发，没有修改。

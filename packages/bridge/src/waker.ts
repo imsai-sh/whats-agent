@@ -5,6 +5,7 @@ import { chromeActions, type Tab } from './chrome.ts'
 import type { Engine, Host, Sent } from './engine.ts'
 import { sleep, type Fetch } from './im.ts'
 import { findOrca, orcaAction, type Action } from './orca.ts'
+import { pageActions, type Page } from './page.ts'
 import { borrow, screen, type Screen } from './screen.ts'
 import type { Vault } from './store.ts'
 
@@ -12,7 +13,7 @@ import type { Vault } from './store.ts'
  * 守护 Agent：Bot 有消息没来取时，服务器派来任务，由主人选的 Agent 打开它的网页（豆包是 App）看一眼，
  * 它没在循环收消息就提醒它。平时不运行。
  * 去哪里、怎么找、发什么都写在一段提示词里，主人能整段改，Agent 收到的就是原文，这边不加任何话，也不去解析。
- * Claude Code 用 Chrome 里的 Claude 插件，在后台做；其他的操作默认浏览器。
+ * Claude Code 用桌面版自带的浏览器，主人在里面登录过才用；没登录过的用 Chrome 里的 Claude 插件，在后台做。其他的操作默认浏览器。
  * 这边用代码管住：只能碰那一个 App 或网站，同一句不发两遍
  */
 
@@ -31,6 +32,14 @@ interface Running {
   errors: LocalWaker['errors']
 }
 
+/** 桌面版自带的浏览器 */
+export interface Browser {
+  /** 主人在里面打开过的，可能登录过 */
+  opened(): DesktopVendor[]
+  /** 打开窗口让 Agent 操作，用完收起来 */
+  use<T>(vendor: DesktopVendor, signal: AbortSignal, work: (page: Page) => Promise<T>): Promise<T>
+}
+
 export interface WakerOptions {
   /** 设置存在哪个文件 */
   file: string
@@ -43,6 +52,7 @@ export interface WakerOptions {
   home: string
   log: (message: string) => void
   onChange: () => void
+  browser?: Browser
   screen?: Screen
   orca?: () => Promise<string | undefined>
 }
@@ -74,7 +84,7 @@ export class DesktopWaker {
   state(): LocalWaker | null {
     if (!this.saved) return null
     const { working, errors = {} } = this.running ?? {}
-    return { via: this.saved.via, ...(working ? { working } : {}), errors: { ...errors } }
+    return { via: this.saved.via, ...(working ? { working } : {}), errors: { ...errors }, opened: this.opts.browser?.opened() ?? [] }
   }
 
   /** 主人已经启用的 Agent 里，哪些能去叫 */
@@ -180,9 +190,13 @@ export class DesktopWaker {
     const engine = this.opts.engines[via]
     const once = guard(go)
     const work = async (): Promise<Sent> => {
+      const { operate } = engine
+      if (operate && this.opts.browser?.opened().includes(vendor))
+        return this.opts.browser.use(vendor, signal, (page) =>
+          operate({ prompt, cwd, signal }, page, async (tool, input) => once(pageActions(tool, input, page), `只能在 ${page.site} 里看、点和输入文字`)))
       if (!app && engine.operate) {
         const tab: Tab = {}
-        return engine.operate({ prompt, cwd, signal }, true, async (tool, input) => once(chromeActions(tool, input, tab), `只能在${tab.origin ? ` ${tab.origin} ` : '网页'}上看、点和输入文字`))
+        return engine.operate({ prompt, cwd, signal }, 'chrome', async (tool, input) => once(chromeActions(tool, input, tab), `只能在${tab.origin ? ` ${tab.origin} ` : '网页'}上看、点和输入文字`))
       }
       const bundle = app ?? (await mac.browser())
       if (!bundle) throw new Error('没有找到默认浏览器')
@@ -191,7 +205,7 @@ export class DesktopWaker {
       if (via !== 'codex' && !orca) throw new Error('没有找到 Orca，请先安装')
       const run = async (signal: AbortSignal): Promise<Sent> => {
         if (orca && engine.operate)
-          return engine.operate({ prompt, cwd, signal }, false, async (tool, input) => {
+          return engine.operate({ prompt, cwd, signal }, 'shell', async (tool, input) => {
             const action = tool === 'Bash' ? orcaAction(String(input.command), orca, apps) : undefined
             return once(action && [action], `只能单独运行一条 orca computer 命令，操作 ${bundle}，不接管道`)
           })

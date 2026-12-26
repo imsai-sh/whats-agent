@@ -23,6 +23,9 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       electron:
         specifier: ^45.7.0
         version: 45.7.0(supports-color@10.2.2)
@@ -35,6 +38,13 @@ importers:
       vite:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)
+      ws:
+        specifier: ^8.23.4
+        version: 8.23.4
+    optionalDependencies:
+      '@agent-browser/cli-darwin-arm64':
+        specifier: 0.45.1
+        version: 0.45.1
 
   apps/server:
     dependencies:
@@ -129,6 +139,9 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.357
         version: 0.3.357(@anthropic-ai/sdk@0.93.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.6))(zod@4.6.6)
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.6
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: ^0.93.0
@@ -142,9 +155,6 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.20.7)(vite@8.4.2(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0))
-      zod:
-        specifier: ^4.0.0
-        version: 4.6.6
 
   packages/protocol:
     devDependencies:
@@ -153,6 +163,11 @@ importers:
         version: 4.1.12(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0))
 
 packages:
+
+  '@agent-browser/cli-darwin-arm64@0.45.1':
+    resolution: {integrity: sha512-aXZ6WQx0vTf+vnxytm1B7ycprkcJ82NA8PzCXj9XisvhTeD0OqlJGMeKxgXXtEdZWY1/CI0oEUbMotcX4p2mfg==}
+    cpu: [arm64]
+    os: [darwin]
 
   '@anthropic-ai/claude-agent-sdk@0.3.357':
     resolution: {integrity: sha512-ToJ7vOvah9x9ZklHULF+sAVbiNWy9pMh7k5eAatQN2L/3Twbic3J6/CQT0C4K+EFWI0HOO312r1O9u849uOHYA==}
@@ -2480,6 +2495,9 @@ ignoredOptionalDependencies:
   - '@anthropic-ai/claude-agent-sdk-*'
 
 snapshots:
+
+  '@agent-browser/cli-darwin-arm64@0.45.1':
+    optional: true
 
   '@anthropic-ai/claude-agent-sdk@0.3.357(@anthropic-ai/sdk@0.93.0(zod@4.6.6))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.6))(zod@4.6.6)':
     dependencies:

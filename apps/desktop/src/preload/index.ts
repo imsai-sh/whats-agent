@@ -14,6 +14,7 @@ const api: DesktopApi = {
   setWaker: (input) => ipcRenderer.invoke('bridge:setWaker', input),
   removeWaker: () => ipcRenderer.invoke('bridge:removeWaker'),
   testWaker: (input) => ipcRenderer.invoke('bridge:testWaker', input),
+  openSite: (input) => ipcRenderer.invoke('bridge:openSite', input),
   setTheme: (theme) => ipcRenderer.invoke('bridge:setTheme', theme),
   onChange(fn) {
     const listener = () => fn()

@@ -3,7 +3,7 @@ import { app, Menu, type MenuItemConstructorOptions, type WebContents } from 'el
 const line = { type: 'separator' } as const
 
 /** 菜单栏。系统自带的几项默认是英文，这里都写上中文 */
-export function setAppMenu(checkUpdate: () => void) {
+export function setAppMenu(checkUpdate: () => void, sites: { label: string; open: () => void }[]) {
   const { name } = app
   const items: MenuItemConstructorOptions[] = [
     {
@@ -32,7 +32,7 @@ export function setAppMenu(checkUpdate: () => void) {
     {
       label: '窗口',
       role: 'windowMenu',
-      submenu: [{ role: 'minimize', label: '最小化' }, { role: 'zoom', label: '缩放' }, { role: 'close', label: '关闭窗口' }, line, { role: 'front', label: '前置全部窗口' }],
+      submenu: [{ role: 'minimize', label: '最小化' }, { role: 'zoom', label: '缩放' }, { role: 'close', label: '关闭窗口' }, line, ...sites.map(({ label, open }) => ({ label: `${label} 网页`, click: open })), line, { role: 'front', label: '前置全部窗口' }],
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(items))
