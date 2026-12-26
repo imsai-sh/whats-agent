@@ -16,6 +16,11 @@ extraResources:
     to: plugins
     filter: ['openclaw/**', 'hermes/**', '!**/__pycache__/**']
 npmRebuild: false
+# 登录信息（Cookie）用系统钥匙串加密后再存盘。打开后不能再关：旧版读不出加密过的，要重新登录
+electronFuses:
+  enableCookieEncryption: true
+  # 改了开关后原来的临时签名会失效，不签名的本机安装（pnpm local）要重新签一次才打得开
+  resetAdHocDarwinSignature: true
 publish: null
 # 界面只有中英文，只带这几个语言包：安装包更小，Mac 签名也快很多
 electronLanguages: [zh_CN, zh_TW, en, en_GB]
