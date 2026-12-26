@@ -220,6 +220,7 @@ function OrcaWakeSetup({ client, agent }: { client: ChatClient; agent: AgentInfo
     <div className="wake-setup">
       <h4>Orca 唤醒地址 · {agent.wakeConfigured ? '已设置' : '待配置'}</h4>
       <p className="hint small">粘贴 Orca 自动化卡片的 Copy URL。保存后才能收发消息，地址不再显示。</p>
+      <p className="hint small">在 Orca 里编辑这个自动化，「运行位置」选「Bot 名字 的聊天」，不要用默认的「每次新建对话」，它才记得前面聊过什么。</p>
       <div className="wake-setup-row">
         <input className="input small" type="password" autoComplete="off" aria-label={`${agent.name} 的 Orca Webhook URL`}
           placeholder={agent.wakeConfigured ? "输入新地址" : "Orca Webhook URL"} value={url} onChange={(e) => setUrl(e.target.value)} />
