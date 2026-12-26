@@ -86,6 +86,31 @@ describe('会议', () => {
     await rejects(alice.post(`/conversations/${id}/members`, { id: alice.id, kind: 'human' }), /会议号/)
   })
 
+  it('序号多算了也不漏消息；主持人看得到谁取走了', async () => {
+    const alice = await t.human('Alice')
+    await alice.connect()
+    const { id, code } = await open(alice)
+    const a = await join(code, 'A')
+    const { seq } = await a.say('大家好')
+    const taken = async () => (await alice.conversations())[0]!.members.find((m) => m.seat)!.readSeq
+    // 正在等的时候来的
+    const waiting = a.read(seq + 1, 20)
+    await settle(50)
+    const first = await alice.send(id, '哈哈')
+    const got = await waiting
+    expect(texts(got.messages)).toEqual(['哈哈'])
+    expect(await taken()).toBe(first.seq)
+    await until(() => alice.events.some((e) => e.type === 'conversation_changed' && e.change.members?.some((m) => m.readSeq === first.seq)))
+    // 两次等待之间来的
+    const second = await alice.send(id, '在吗')
+    expect(await taken()).toBe(first.seq)
+    expect(texts((await a.read(got.next_after + 5)).messages)).toEqual(['在吗'])
+    expect(await taken()).toBe(second.seq)
+    // 没收到返回，用原来的序号再取，还在
+    expect(texts((await a.read(got.next_after)).messages)).toEqual(['在吗'])
+    alice.close()
+  })
+
   it('令牌只在自己的会议里有效；不能重名，拿不到别人的身份', async () => {
     const alice = await t.human('Alice')
     const [one, two] = [await open(alice), await open(alice)]

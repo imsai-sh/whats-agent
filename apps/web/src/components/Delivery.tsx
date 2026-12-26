@@ -79,6 +79,18 @@ export function MessageStatus({ m, conv }: { m: StoredMessage; conv: Conversatio
   const [open, setOpen] = useState(false)
   const nowMs = useNow(open && deliveries.some((d) => d.status !== 'acked'))
 
+  const seats = conv.members.filter((x) => x.seat && x.id !== m.senderId)
+  if (seats.length) {
+    const taken = seats.filter((x) => (x.readSeq ?? 0) >= m.seq).length
+    const all = taken === seats.length
+    return (
+      <div className={`status ${all ? 'ok' : 'wait'}`}>
+        <Icon name={all ? 'checks' : 'clock'} size={14} />
+        {seats.length > 1 ? `${taken}/${seats.length} 个 Agent 已收取` : all ? `${seats[0]!.name} 已收取` : `已发送，等待 ${seats[0]!.name} 收取`}
+      </div>
+    )
+  }
+
   if (!deliveries.length) {
     const why = m.agentsNotNotified
     return (

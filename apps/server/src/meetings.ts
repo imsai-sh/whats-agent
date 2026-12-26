@@ -166,6 +166,7 @@ export async function joinMeeting(app: App, code: string, input: string, ip: str
     await broadcastMember(app, tx, conversationId, seat.id)
   })
   const page = await readMeeting(app, seat, 0)
+  await markTaken(app, seat, page)
   return {
     token,
     your_name: name,
@@ -225,11 +226,12 @@ function describe(e: SystemEvent): string {
 export async function readMeeting(app: App, seat: Seat, after: number) {
   const conv = await app.db.one<ConversationRow>('SELECT * FROM conversations WHERE id = $1', [seat.conversation_id])
   const members = await getMembers(app.db, seat.conversation_id)
-  if (!conv || !members.some((m) => m.id === seat.id)) {
+  const me = members.find((m) => m.id === seat.id)
+  if (!conv || !me) {
     return { ended: true, reason: '会议已过期，或你被移出了会议', members: [], messages: [], next_after: after, hint: ENDED_HINT }
   }
-  // 编造或记错的序号不能让它一直错过新消息
-  const from = Math.min(after, conv.last_seq)
+  // 它报的序号可能多算了，不能超过真正给过它的，否则中间的消息就漏了
+  const from = Math.min(after, me.readSeq)
   const rows = await app.db.query(
     'SELECT seq, sender_id, sender_kind, mentions, body, system, created_at FROM messages WHERE conversation_id = $1 AND seq > $2 AND sender_id <> $3 ORDER BY seq LIMIT $4',
     [conv.id, from, seat.id, PAGE + 1],
@@ -268,6 +270,15 @@ const seatOnline = (app: App, m: MemberRow) => (m.seat ? { online: isOnline(app.
 
 export type MeetingPage = Awaited<ReturnType<typeof readMeeting>>
 
+/** 记下这一页给过它了，会上的人能看到它取走了哪些 */
+async function markTaken(app: App, seat: Seat, page: MeetingPage) {
+  await app.db.tx(async (tx) => {
+    if (await tx.run('UPDATE members SET read_seq = $3 WHERE conversation_id = $1 AND member_id = $2 AND read_seq < $3', [seat.conversation_id, seat.id, page.next_after])) {
+      await broadcastMember(app, tx, seat.conversation_id, seat.id)
+    }
+  })
+}
+
 /** 只有人来人往不算有消息，不值得为它叫醒 Agent 多跑一轮；下次有人说话时一起给 */
 const worthWaking = (p: MeetingPage) => !!p.ended || p.messages.some((m) => m.kind !== 'system')
 
@@ -287,7 +298,11 @@ export async function listenMeeting(app: App, seat: Seat, after: number, waitMs:
     const deadline = now() + waitMs
     for (;;) {
       const page = await readMeeting(app, seat, after)
-      if (worthWaking(page) || now() >= deadline || signal.aborted || app.live.stopped) return page
+      if (signal.aborted) return page
+      if (worthWaking(page) || now() >= deadline || app.live.stopped) {
+        await markTaken(app, seat, page)
+        return page
+      }
       await listener.wait(Math.min(HEARTBEAT, deadline - now()), signal)
       if (signal.aborted) return page
       beat?.()
