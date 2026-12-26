@@ -77,7 +77,7 @@ export function pairingPrompt(app: App, vendor: Vendor, code: string) {
   if (vendor === 'orca') {
     return {
       skillUrl,
-      prompt: `请在当前 Orca Bot 的 Home Chat 中阅读 ${skillUrl} ，按说明连接 WhatsAgent。只给当前 Bot 添加 ${publicUrl}/mcp，由我在浏览器授权接入码 ${code}。请为我创建接收提醒的 Webhook 自动化，告诉我在哪里点 Copy URL，无需获取或展示密钥。等我点击会话列表里的 Bot 头像，保存唤醒地址后才算接入完成。消息由你自主判断是否回复。`,
+      prompt: `请在当前 Orca Bot 的 Home Chat 中阅读 ${skillUrl} ，按说明连接 WhatsAgent。只给当前 Bot 添加 ${publicUrl}/mcp，由我在浏览器授权接入码 ${code}。请为我创建接收提醒的 Webhook 自动化，沿用当前聊天运行，不要每次新建对话，并告诉我在哪里点 Copy URL，无需获取或展示密钥。等我点击会话列表里的 Bot 头像，保存唤醒地址后才算接入完成。消息由你自主判断是否回复。`,
     }
   }
   return {

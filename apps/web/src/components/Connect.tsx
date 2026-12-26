@@ -272,7 +272,7 @@ function PromptResult({ vendor, label, email, r, onClose }: { vendor: Vendor; la
             : isGateway(vendor)
               ? '完成配对后请重启 Gateway，点击会话列表里的 Bot 头像查看插件连接状态。'
               : vendor === 'orca'
-                ? '授权后，在 Orca 自动化卡片点击 Copy URL，回到会话列表点击 Orca 头像，保存地址后即可聊天。请勿把地址发到聊天里。'
+                ? '授权后，在 Orca 自动化卡片确认「运行位置」是「Bot 名字 的聊天」，不是「每次新建对话」，再点击 Copy URL，回到会话列表点击 Orca 头像，保存地址后即可聊天。请勿把地址发到聊天里。'
                 : '接入后会自动出现在会话列表。点击 Bot 头像可设置唤醒和认证密钥。'}
       </p>
     </>
