@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { app, BrowserWindow, nativeImage, session, type WebContents } from 'electron'
+import { app, BrowserWindow, nativeImage, session, type Session, type WebContents } from 'electron'
 import type { Browser, Page } from '@agent-im/bridge'
 import { DESKTOP_APPS, VENDORS, type DesktopVendor } from '@agent-im/protocol'
 import { serveCdp } from './cdp.ts'
@@ -38,6 +38,7 @@ function within(url: string, site: string) {
 export class Sites implements Browser {
   private sites = new Map<DesktopVendor, Site>()
   private known: DesktopVendor[]
+  private kept = new Set<DesktopVendor>()
   private file = join(app.getPath('userData'), 'sites.json')
   private onChange: () => void
 
@@ -97,6 +98,8 @@ export class Sites implements Browser {
     const partition = session.fromPartition(`persist:site-${vendor}`)
     // 麦克风、定位、通知这些一概不给
     partition.setPermissionRequestHandler((_w, permission, done) => done(permission === 'clipboard-sanitized-write'))
+    if (!this.kept.has(vendor)) keepLogin(partition)
+    this.kept.add(vendor)
     // 只去掉自己的名字，其他照实说：假装成别的浏览器，Google 反而不让登录
     partition.setUserAgent(partition.getUserAgent().replace(/ (?:WhatsAgent|@agent-im\/desktop)\/\S+/, ''))
     const win = new BrowserWindow({
@@ -119,6 +122,26 @@ export class Sites implements Browser {
 }
 
 const CLOSED = '窗口被关掉了'
+
+/** 主人只该登录一次。有的登录信息是退出就作废的，改成长期的；有变化就存盘，App 意外关掉也不会丢 */
+function keepLogin(store: Session) {
+  const { cookies } = store
+  let timer: NodeJS.Timeout | undefined
+  const save = async () => {
+    const expirationDate = Date.now() / 1000 + KEEP_DAYS * 86400
+    for (const { name, value, domain, hostOnly, path = '/', secure, httpOnly, sameSite } of await cookies.get({ session: true })) {
+      const url = `http${secure ? 's' : ''}://${domain!.replace(/^\./, '')}${path}`
+      await cookies.set({ url, name, value, path, secure, httpOnly, sameSite, expirationDate, ...(hostOnly ? {} : { domain }) }).catch(() => {})
+    }
+    store.flushStorageData()
+    await cookies.flushStore()
+  }
+  cookies.on('changed', () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void save().catch(() => {}), 500)
+  })
+}
+const KEEP_DAYS = 90
 
 const hasText = (web: WebContents): Promise<boolean> => web.executeJavaScript('!!document.body?.innerText.trim()').catch(() => false)
 
